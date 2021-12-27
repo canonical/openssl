@@ -1,7 +1,16 @@
+openssl (3.0.1-1) experimental; urgency=medium
+
+  * Import 3.0.1
+    - CVE-2021-4044 (Fixed invalid handling of X509_verify_cert() internal
+      errors in libssl).
+  * Zero used registers at function exit.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 27 Dec 2021 11:44:50 +0100
+
 openssl (3.0.0-1) experimental; urgency=medium
 
   * Import 3.0.0.
-  * Add avr32, patch by Vineet Gupta (Closes: #989442).
+  * Add ARC, patch by Vineet Gupta (Closes: #989442).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 11 Sep 2021 10:41:54 +0200
 

@@ -9,13 +9,13 @@ Subject: debian-targets
 
 diff --git a/Configurations/20-debian.conf b/Configurations/20-debian.conf
 new file mode 100644
-index 000000000000..f776cf7f5af1
+index 000000000000..4e141aa76407
 --- /dev/null
 +++ b/Configurations/20-debian.conf
 @@ -0,0 +1,218 @@
 +my %targets = (
 +	"debian" => {
-+		cflags => add("-Wa,--noexecstack -Wall"),
++		cflags => add("-Wa,--noexecstack -Wall -fzero-call-used-regs=used-gpr"),
 +	},
 +	"debian-alpha" => {
 +		inherit_from => [ "linux-alpha-gcc", "debian" ],
