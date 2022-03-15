@@ -1,8 +1,18 @@
+openssl (3.0.2-1) experimental; urgency=medium
+
+  * Import 3.0.2
+    - CVE-2022-0778 (Infinite loop in BN_mod_sqrt() reachable when parsing
+      certificates).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 15 Mar 2022 20:54:57 +0100
+
 openssl (3.0.1-1) experimental; urgency=medium
 
   * Import 3.0.1
     - CVE-2021-4044 (Fixed invalid handling of X509_verify_cert() internal
       errors in libssl).
+    - CVE-2021-4160 (Carry propagation bug in the MIPS32 and MIPS64 squaring
+      procedure.)
   * Zero used registers at function exit.
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 27 Dec 2021 11:44:50 +0100
