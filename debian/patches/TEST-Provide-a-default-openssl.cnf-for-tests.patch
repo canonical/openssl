@@ -372,7 +372,7 @@ index 000000000000..4fd5286d2e25
 +cmd = rr
 +oldcert = $insta::certout # insta.cert.pem
 diff --git a/test/run_tests.pl b/test/run_tests.pl
-index 4899356a6ee8..311a1fe97e11 100644
+index 4384ebe28e0d..f82284e224b8 100644
 --- a/test/run_tests.pl
 +++ b/test/run_tests.pl
 @@ -33,7 +33,7 @@ my $recipesdir = catdir($srctop, "test", "recipes");
