@@ -3,16 +3,16 @@ Date: Sun, 5 Nov 2017 15:09:09 +0100
 Subject: debian-targets
 
 ---
- Configurations/20-debian.conf | 218 ++++++++++++++++++++++++++++++++++++++++++
- 1 file changed, 218 insertions(+)
+ Configurations/20-debian.conf | 219 ++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 219 insertions(+)
  create mode 100644 Configurations/20-debian.conf
 
 diff --git a/Configurations/20-debian.conf b/Configurations/20-debian.conf
 new file mode 100644
-index 000000000000..4e141aa76407
+index 000000000000..1503fb0e40cd
 --- /dev/null
 +++ b/Configurations/20-debian.conf
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,219 @@
 +my %targets = (
 +	"debian" => {
 +		cflags => add("-Wa,--noexecstack -Wall -fzero-call-used-regs=used-gpr"),
@@ -69,6 +69,7 @@ index 000000000000..4e141aa76407
 +	},
 +	"debian-ia64" => {
 +		inherit_from => [ "linux-ia64", "debian" ],
++		cflags => add("-fzero-call-used-regs=skip"),
 +	},
 +	"debian-m68k" => {
 +		inherit_from => [ "linux-latomic", "debian" ],
