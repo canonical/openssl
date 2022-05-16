@@ -1,3 +1,9 @@
+openssl (3.0.3-4) unstable; urgency=medium
+
+  * Add an init to EVP_PKEY_Q_keygen(). GH#18247, reference 1010958.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 16 May 2022 23:20:27 +0200
+
 openssl (3.0.3-3) unstable; urgency=medium
 
   * Revert "Use .s extension for ia64 assembler" and don't zero used

@@ -7,3 +7,4 @@ Set-systemwide-default-settings-for-libssl-users.patch
 TEST-Provide-a-default-openssl.cnf-for-tests.patch
 Configure-allow-to-enable-ktls-if-target-does-not-start-w.patch
 Revert-Use-.s-extension-for-ia64-assembler.patch
+EVP_PKEY_Q_keygen-Call-OPENSSL_init_crypto-to-init-strcas.patch
