@@ -1,3 +1,11 @@
+openssl (3.0.3-5) unstable; urgency=medium
+
+  * Don't generate endbr32 opcodes on i386. Thanks to Wolfgang Walter
+    (Closes: #1011127).
+  * Backport more compare fixes from upstream.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Fri, 20 May 2022 22:01:29 +0200
+
 openssl (3.0.3-4) unstable; urgency=medium
 
   * Add an init to EVP_PKEY_Q_keygen(). GH#18247, reference 1010958.
