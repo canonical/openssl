@@ -1,3 +1,10 @@
+openssl (3.0.3-8) unstable; urgency=medium
+
+  * Update to openssl-3.0 head.
+  * Avoid reusing the init_lock for a different purpose (Closes: #1011339).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 13 Jun 2022 22:16:39 +0200
+
 openssl (3.0.3-7) unstable; urgency=medium
 
   * Remove the provider section from the provided openssl.cnf
