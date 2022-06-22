@@ -23,7 +23,7 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  2 files changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/Configurations/10-main.conf b/Configurations/10-main.conf
-index a7294d2ad1b1..617ad2e65655 100644
+index 66bc81dfb422..096d53283890 100644
 --- a/Configurations/10-main.conf
 +++ b/Configurations/10-main.conf
 @@ -697,7 +697,7 @@ my %targets = (
@@ -36,10 +36,10 @@ index a7294d2ad1b1..617ad2e65655 100644
      "linux-latomic" => {
          inherit_from     => [ "linux-generic32" ],
 diff --git a/Configure b/Configure
-index df7232d55154..308086509ee7 100755
+index 8b234f640f28..5e7b8592d2dd 100755
 --- a/Configure
 +++ b/Configure
-@@ -1716,7 +1716,7 @@ unless ($disabled{devcryptoeng}) {
+@@ -1717,7 +1717,7 @@ unless ($disabled{devcryptoeng}) {
  
  unless ($disabled{ktls}) {
      $config{ktls}="";
