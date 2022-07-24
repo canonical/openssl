@@ -9,7 +9,7 @@ Subject: debian-targets
 
 diff --git a/Configurations/20-debian.conf b/Configurations/20-debian.conf
 new file mode 100644
-index 000000000000..9688af8f1447
+index 000000000000..133501fa9333
 --- /dev/null
 +++ b/Configurations/20-debian.conf
 @@ -0,0 +1,219 @@
@@ -29,7 +29,7 @@ index 000000000000..9688af8f1447
 +		cflags => add("-mcpu=ev5"),
 +	},
 +	"debian-arc" => {
-+		inherit_from => [ "linux-generic32", "debian" ],
++		inherit_from => [ "linux-latomic", "debian" ],
 +	},
 +	"debian-arm64" => {
 +		inherit_from => [ "linux-aarch64", "debian" ],
@@ -172,7 +172,7 @@ index 000000000000..9688af8f1447
 +	},
 +
 +	"debian-nios2" => {
-+		inherit_from => [ "linux-generic32", "debian" ],
++		inherit_from => [ "linux-latomic", "debian" ],
 +	},
 +	"debian-powerpc" => {
 +		inherit_from => [ "linux-ppc", "debian" ],
@@ -214,7 +214,7 @@ index 000000000000..9688af8f1447
 +		inherit_from => [ "linux-latomic", "debian" ],
 +	},
 +	"debian-sparc" => {
-+		inherit_from => [ "linux-generic32", "debian", ],
++		inherit_from => [ "linux-latomic", "debian", ],
 +		asm_arch         => 'sparcv9',
 +		cflags => add("-DB_ENDIAN -DBN_DIV2W"),
 +	},

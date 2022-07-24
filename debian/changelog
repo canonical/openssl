@@ -1,12 +1,22 @@
+openssl (3.0.5-1) unstable; urgency=medium
+
+  * Import 3.0.5
+    - Possible module_list_lock crash (Closes: #1013309).
+  * Update to 55461bf22a57a ("Don't try to make configuration leaner")
+  * Use -latomic on arc,nios2 and sparc (Closes: #1015792).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 24 Jul 2022 16:30:30 +0200
+
 openssl (3.0.4-2) unstable; urgency=medium
 
-  * Address a AVX2 related memory corruption (Closes: #1013441).
+  * Address a AVX2 related memory corruption (Closes: #1013441)
+    (CVE-2022-2274).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Fri, 24 Jun 2022 19:27:02 +0200
 
 openssl (3.0.4-1) unstable; urgency=medium
 
-  * Import 3.0.3
+  * Import 3.0.4
     - CVE-2022-2068 (The c_rehash script allows command injection)
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Wed, 22 Jun 2022 08:04:00 +0200
