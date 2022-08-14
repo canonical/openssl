@@ -1,12 +1,14 @@
 From: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
 Date: Sun, 24 Jul 2022 15:52:36 +0200
-Subject: Update to 55461bf22a57a ("Don't try to make configuration leaner")
+Subject: =?utf-8?q?Update_to_ce3951fc30c7b_=28=22VC++_2008_or_earlier_x86_c?=
+ =?utf-8?q?ompilers_do_not_have_an_inline=E2=80=A6=22=29?=
 
 Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
 ---
- Configurations/10-main.conf                        |   7 +
- Configurations/windows-makefile.tmpl               |   2 +-
+ Configurations/10-main.conf                        |  11 +-
+ Configurations/windows-makefile.tmpl               |   6 +-
  Configure                                          |  64 ++------
+ INSTALL.md                                         |   2 +-
  NEWS.md                                            |   1 -
  apps/ca.c                                          |   6 +-
  apps/cmp.c                                         |  16 +-
@@ -14,16 +16,22 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  apps/lib/apps.c                                    |  27 +++-
  apps/lib/s_cb.c                                    |  26 ++--
  apps/ocsp.c                                        |   2 +-
+ apps/pkcs12.c                                      |   2 +-
  apps/speed.c                                       |   7 +-
  apps/x509.c                                        |  30 +++-
  crypto/aes/asm/aesv8-armx.pl                       |  60 ++++++++
  crypto/arm_arch.h                                  |   8 +-
+ crypto/asn1/asn_mime.c                             |  19 ++-
  crypto/bio/bss_dgram.c                             |   3 +-
  crypto/cmp/cmp_http.c                              |   5 +-
+ crypto/cms/cms_enc.c                               |   5 +
+ crypto/cms/cms_pwri.c                              |   4 +
+ crypto/cms/cms_smime.c                             |  10 +-
  crypto/core_algorithm.c                            |  26 +++-
  crypto/core_fetch.c                                |  47 +++---
  crypto/dh/dh_group_params.c                        |   5 +-
  crypto/ec/build.info                               |   8 +
+ crypto/ec/ec_key.c                                 |  10 ++
  crypto/encode_decode/decoder_meth.c                |  24 +++
  crypto/encode_decode/encoder_meth.c                |  24 +++
  crypto/evp/evp_fetch.c                             |  24 +++
@@ -41,14 +49,18 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  crypto/ffc/ffc_key_generate.c                      |   8 +-
  crypto/ffc/ffc_params.c                            |   1 +
  crypto/http/http_client.c                          |  49 ++++--
+ crypto/mem_sec.c                                   |  14 ++
  crypto/objects/obj_dat.c                           |   3 +
+ crypto/pem/pem_lib.c                               |   2 +-
  crypto/pkcs12/p12_decr.c                           |   2 +
+ crypto/pkcs7/pk7_smime.c                           |   3 +-
  crypto/property/property.c                         |  39 +++--
  crypto/provider_core.c                             |  86 ++++++++++-
  crypto/rand/prov_seed.c                            |   8 +-
  crypto/sha/build.info                              |   8 +
  crypto/sparse_array.c                              |   6 +-
  crypto/store/store_meth.c                          |  24 +++
+ crypto/threads_win.c                               |  34 +++++
  crypto/x509/v3_addr.c                              |  17 ++-
  crypto/x509/v3_lib.c                               |   4 +-
  crypto/x509/x509_vfy.c                             |   5 -
@@ -56,9 +68,14 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  demos/mac/cmac-aes256.c                            | 154 +++++++++++++++++++
  demos/mac/hmac-sha512.c                            | 166 +++++++++++++++++++++
  doc/man1/openssl-cmds.pod.in                       |   2 +
+ doc/man1/openssl-ec.pod.in                         |   4 +-
  doc/man1/openssl-x509.pod.in                       |  22 +--
  doc/man1/openssl.pod                               |  40 ++++-
+ doc/man3/DH_new.pod                                |  13 +-
+ doc/man3/DH_new_by_nid.pod                         |   5 +-
+ doc/man3/EC_KEY_new.pod                            |  18 ++-
  doc/man3/EVP_PKEY_gettable_params.pod              |   3 +-
+ doc/man3/OPENSSL_LH_COMPFUNC.pod                   |   2 +-
  doc/man3/OSSL_HTTP_REQ_CTX.pod                     |  26 ++--
  doc/man3/OSSL_HTTP_transfer.pod                    |  10 +-
  doc/man3/OSSL_trace_set_channel.pod                |  24 ++-
@@ -67,22 +84,34 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  doc/man3/X509_CRL_get0_by_serial.pod               |  48 +++---
  doc/man3/X509_STORE_CTX_new.pod                    |  10 +-
  doc/man3/X509v3_get_ext_by_NID.pod                 |  67 +++++----
+ doc/man7/EVP_KDF-X942-ASN1.pod                     |   4 +-
  doc/man7/EVP_SIGNATURE-RSA.pod                     |   8 +-
  include/crypto/rand.h                              |   8 +-
  include/internal/core.h                            |   6 +
  include/internal/ffc.h                             |   5 +-
  include/internal/property.h                        |   4 +
+ providers/fips/self_test.c                         |   4 +-
+ .../implementations/ciphers/ciphercommon_gcm.c     |   9 +-
  .../encode_decode/encode_key2text.c                |   6 +
  providers/implementations/rands/seeding/rand_win.c |   4 +-
+ providers/implementations/signature/eddsa_sig.c    |  20 ++-
+ ssl/ktls.c                                         |   5 +-
+ ssl/record/rec_layer_d1.c                          |   4 +
+ ssl/record/rec_layer_s3.c                          |   4 +
+ ssl/record/ssl3_record_tls13.c                     |   7 +-
  ssl/s3_lib.c                                       |   5 +-
  ssl/ssl_ciph.c                                     |   7 +-
+ ssl/ssl_sess.c                                     |  34 +++--
  ssl/statem/extensions_srvr.c                       |   4 +
  ssl/statem/statem_clnt.c                           |   6 +-
+ ssl/statem/statem_srvr.c                           |   4 +
+ ssl/t1_lib.c                                       |  15 +-
  ssl/tls13_enc.c                                    |  15 +-
  ssl/tls_srp.c                                      |   2 +-
  test/certs/setup.sh                                |   4 +-
+ test/ec_internal_test.c                            |  34 +++++
  test/evp_extra_test2.c                             |   9 ++
- test/evp_test.c                                    |  26 +++-
+ test/evp_test.c                                    |  28 +++-
  test/ffc_internal_test.c                           |  45 +++++-
  test/ocspapitest.c                                 |  12 +-
  test/recipes/25-test_x509.t                        |  57 ++++++-
@@ -91,17 +120,19 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  test/recipes/30-test_evp_data/evpmac_sm3.txt       |  38 +++++
  test/recipes/30-test_evp_pkey_provided/DH.priv.txt |   1 +
  test/recipes/30-test_evp_pkey_provided/DH.pub.txt  |   1 +
+ test/recipes/80-test_cmp_http.t                    |   6 +-
+ test/sslapitest.c                                  |  26 ++++
  test/v3ext.c                                       |  99 ++++++++++++
  util/check-format-test-negatives.c                 | 100 ++++++++++++-
  util/check-format-test-positives.c                 |  20 +--
  util/check-format.pl                               | 146 +++++++++++-------
- 91 files changed, 1626 insertions(+), 438 deletions(-)
+ 121 files changed, 1898 insertions(+), 499 deletions(-)
  create mode 100644 demos/mac/cmac-aes256.c
  create mode 100644 demos/mac/hmac-sha512.c
  create mode 100644 test/recipes/30-test_evp_data/evpmac_sm3.txt
 
 diff --git a/Configurations/10-main.conf b/Configurations/10-main.conf
-index 096d53283890..5d5acf66c60f 100644
+index 096d53283890..f1da733a4b8b 100644
 --- a/Configurations/10-main.conf
 +++ b/Configurations/10-main.conf
 @@ -818,6 +818,13 @@ my %targets = (
@@ -118,10 +149,39 @@ index 096d53283890..5d5acf66c60f 100644
      #### IA-32 targets...
      #### These two targets are a bit aged and are to be used on older Linux
      #### machines where gcc doesn't understand -m32 and -m64
+@@ -1302,7 +1309,7 @@ my %targets = (
+         inherit_from     => [ "BASE_Windows" ],
+         template         => 1,
+         CC               => "cl",
+-        CPP              => '"$(CC)" /EP /C',
++        CPP              => '$(CC) /EP /C',
+         CFLAGS           => "/W3 /wd4090 /nologo",
+         coutflag         => "/Fo",
+         LD               => "link",
+@@ -1311,7 +1318,7 @@ my %targets = (
+         ldpostoutflag    => "",
+         ld_resp_delim    => "\n",
+         bin_lflags       => "setargv.obj",
+-        makedepcmd       => '"$(CC)" /Zs /showIncludes',
++        makedepcmd       => '$(CC) /Zs /showIncludes',
+         makedep_scheme   => 'VC',
+         AR               => "lib",
+         ARFLAGS          => "/nologo",
 diff --git a/Configurations/windows-makefile.tmpl b/Configurations/windows-makefile.tmpl
-index 47c10d79df23..300b6f16ede5 100644
+index 47c10d79df23..dcf83a516a4d 100644
 --- a/Configurations/windows-makefile.tmpl
 +++ b/Configurations/windows-makefile.tmpl
+@@ -500,8 +500,8 @@ uninstall_docs: uninstall_html_docs
+ {- output_off() if $disabled{fips}; "" -}
+ install_fips: build_sw $(INSTALL_FIPSMODULECONF)
+ #	@[ -n "$(INSTALLTOP)" ] || (echo INSTALLTOP should not be empty; exit 1)
+-	@$(PERL) $(SRCDIR)\util\mkdir-p.pl $(MODULESDIR)
+-	@$(PERL) $(SRCDIR)\util\mkdir-p.pl $(OPENSSLDIR)
++	@"$(PERL)" "$(SRCDIR)\util\mkdir-p.pl" "$(MODULESDIR)"
++	@"$(PERL)" "$(SRCDIR)\util\mkdir-p.pl" "$(OPENSSLDIR)"
+ 	@$(ECHO) "*** Installing FIPS module"
+ 	@$(ECHO) "install $(INSTALL_FIPSMODULE) -> $(MODULESDIR)\$(FIPSMODULENAME)"
+ 	@"$(PERL)" "$(SRCDIR)\util\copy.pl" "$(INSTALL_FIPSMODULE)" "$(MODULESDIR)"
 @@ -742,7 +742,7 @@ EOF
                                rel2abs($config{builddir}));
            my $ord_ver = $args{intent} eq 'lib' ? ' --version $(VERSION_NUMBER)' : '';
@@ -215,6 +275,19 @@ index 5e7b8592d2dd..a83e784ad751 100755
  
  $SIG{__DIE__} = $orig_death_handler;
  
+diff --git a/INSTALL.md b/INSTALL.md
+index 5d53cef1aa5e..15b967d685b1 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -974,7 +974,7 @@ the individual protocol versions.
+ 
+ ### no-{protocol}-method
+ 
+-    no-{ssl|ssl3|tls|tls1|tls1_1|tls1_2|tls1_3|dtls|dtls1|dtls1_2}-method
++    no-{ssl3|tls1|tls1_1|tls1_2|dtls1|dtls1_2}-method
+ 
+ Analogous to `no-{protocol}` but in addition do not build the methods for
+ applications to explicitly select individual protocol versions.  Note that there
 diff --git a/NEWS.md b/NEWS.md
 index 19baa496fc53..5b680de105c4 100644
 --- a/NEWS.md
@@ -445,6 +518,19 @@ index 7e2e89c387ca..50bf55f33850 100644
      {"CA", OPT_CA, '<', "CA certificate"},
      {"nmin", OPT_NMIN, 'p', "Number of minutes before next update"},
      {"nrequest", OPT_REQUEST, 'p',
+diff --git a/apps/pkcs12.c b/apps/pkcs12.c
+index dcb173f201f3..e8230d461ea4 100644
+--- a/apps/pkcs12.c
++++ b/apps/pkcs12.c
+@@ -143,7 +143,7 @@ const OPTIONS pkcs12_options[] = {
+      "Encrypt output with 3DES (default PBES2 with PBKDF2 and AES-256 CBC)"},
+ #endif
+     {"macalg", OPT_MACALG, 's',
+-     "Digest algorithm to use in MAC (default SHA1)"},
++     "Digest algorithm to use in MAC (default SHA256)"},
+     {"iter", OPT_ITER, 'p', "Specify the iteration count for encryption and MAC"},
+     {"noiter", OPT_NOITER, '-', "Don't use encryption iteration"},
+     {"nomaciter", OPT_NOMACITER, '-', "Don't use MAC iteration)"},
 diff --git a/apps/speed.c b/apps/speed.c
 index 535e0f45c246..c8ad19a2bf9d 100644
 --- a/apps/speed.c
@@ -691,6 +777,72 @@ index d157f37d8ee5..be9911b98bd0 100644
              ((partnum) << MIDR_PARTNUM_SHIFT))
  
  # define MIDR_IS_CPU_MODEL(midr, imp, partnum) \
+diff --git a/crypto/asn1/asn_mime.c b/crypto/asn1/asn_mime.c
+index 1b8ac3410628..f9cb9985d641 100644
+--- a/crypto/asn1/asn_mime.c
++++ b/crypto/asn1/asn_mime.c
+@@ -69,6 +69,8 @@ static void mime_hdr_free(MIME_HEADER *hdr);
+ int i2d_ASN1_bio_stream(BIO *out, ASN1_VALUE *val, BIO *in, int flags,
+                         const ASN1_ITEM *it)
+ {
++    int rv = 1;
++
+     /* If streaming create stream BIO and copy all content through it */
+     if (flags & SMIME_STREAM) {
+         BIO *bio, *tbio;
+@@ -77,7 +79,10 @@ int i2d_ASN1_bio_stream(BIO *out, ASN1_VALUE *val, BIO *in, int flags,
+             ERR_raise(ERR_LIB_ASN1, ERR_R_MALLOC_FAILURE);
+             return 0;
+         }
+-        SMIME_crlf_copy(in, bio, flags);
++        if (!SMIME_crlf_copy(in, bio, flags)) {
++            rv = 0;
++        }
++
+         (void)BIO_flush(bio);
+         /* Free up successive BIOs until we hit the old output BIO */
+         do {
+@@ -92,7 +97,7 @@ int i2d_ASN1_bio_stream(BIO *out, ASN1_VALUE *val, BIO *in, int flags,
+      */
+     else
+         ASN1_item_i2d_bio(it, out, val);
+-    return 1;
++    return rv;
+ }
+ 
+ /* Base 64 read and write of ASN1 structure */
+@@ -346,8 +351,7 @@ static int asn1_output_data(BIO *out, BIO *data, ASN1_VALUE *val, int flags,
+      * set up to finalise when it is written through.
+      */
+     if (!(flags & SMIME_DETACHED) || (flags & PKCS7_REUSE_DIGEST)) {
+-        SMIME_crlf_copy(data, out, flags);
+-        return 1;
++        return SMIME_crlf_copy(data, out, flags);
+     }
+ 
+     if (!aux || !aux->asn1_cb) {
+@@ -365,7 +369,8 @@ static int asn1_output_data(BIO *out, BIO *data, ASN1_VALUE *val, int flags,
+         return 0;
+ 
+     /* Copy data across, passing through filter BIOs for processing */
+-    SMIME_crlf_copy(data, sarg.ndef_bio, flags);
++    if (!SMIME_crlf_copy(data, sarg.ndef_bio, flags))
++        rv = 0;
+ 
+     /* Finalize structure */
+     if (aux->asn1_cb(ASN1_OP_DETACHED_POST, &val, it, &sarg) <= 0)
+@@ -515,8 +520,10 @@ int SMIME_crlf_copy(BIO *in, BIO *out, int flags)
+      * when streaming as we don't end up with one OCTET STRING per line.
+      */
+     bf = BIO_new(BIO_f_buffer());
+-    if (bf == NULL)
++    if (bf == NULL) {
++        ERR_raise(ERR_LIB_ASN1, ERR_R_MALLOC_FAILURE);
+         return 0;
++    }
+     out = BIO_push(bf, out);
+     if (flags & SMIME_BINARY) {
+         while ((len = BIO_read(in, linebuf, MAX_SMLEN)) > 0)
 diff --git a/crypto/bio/bss_dgram.c b/crypto/bio/bss_dgram.c
 index aa823613060d..8ca1cf64ed47 100644
 --- a/crypto/bio/bss_dgram.c
@@ -721,6 +873,72 @@ index 6ac4212db7de..9e8b0c4dd01d 100644
              && body_type != OSSL_CMP_PKIBODY_IR
              && body_type != OSSL_CMP_PKIBODY_CR
              && body_type != OSSL_CMP_PKIBODY_P10CR
+diff --git a/crypto/cms/cms_enc.c b/crypto/cms/cms_enc.c
+index a896148dd836..150b9ee4e179 100644
+--- a/crypto/cms/cms_enc.c
++++ b/crypto/cms/cms_enc.c
+@@ -83,6 +83,11 @@ BIO *ossl_cms_EncryptedContent_init_bio(CMS_EncryptedContentInfo *ec,
+         calg->algorithm = OBJ_nid2obj(EVP_CIPHER_CTX_get_type(ctx));
+         /* Generate a random IV if we need one */
+         ivlen = EVP_CIPHER_CTX_get_iv_length(ctx);
++        if (ivlen < 0) {
++            ERR_raise(ERR_LIB_CMS, ERR_R_EVP_LIB);
++            goto err;
++        }
++
+         if (ivlen > 0) {
+             if (RAND_bytes_ex(libctx, iv, ivlen, 0) <= 0)
+                 goto err;
+diff --git a/crypto/cms/cms_pwri.c b/crypto/cms/cms_pwri.c
+index 380240561f86..1f73cb100884 100644
+--- a/crypto/cms/cms_pwri.c
++++ b/crypto/cms/cms_pwri.c
+@@ -96,6 +96,10 @@ CMS_RecipientInfo *CMS_add0_recipient_password(CMS_ContentInfo *cms,
+     }
+ 
+     ivlen = EVP_CIPHER_CTX_get_iv_length(ctx);
++    if (ivlen < 0) {
++        ERR_raise(ERR_LIB_CMS, ERR_R_EVP_LIB);
++        goto err;
++    }
+ 
+     if (ivlen > 0) {
+         if (RAND_bytes_ex(ossl_cms_ctx_get0_libctx(cms_ctx), iv, ivlen, 0) <= 0)
+diff --git a/crypto/cms/cms_smime.c b/crypto/cms/cms_smime.c
+index 57c74f24a262..d17df31dd412 100644
+--- a/crypto/cms/cms_smime.c
++++ b/crypto/cms/cms_smime.c
+@@ -432,7 +432,8 @@ int CMS_verify(CMS_ContentInfo *cms, STACK_OF(X509) *certs,
+          * Don't use SMIME_TEXT for verify: it adds headers and we want to
+          * remove them.
+          */
+-        SMIME_crlf_copy(dcont, cmsbio, flags & ~SMIME_TEXT);
++        if (!SMIME_crlf_copy(dcont, cmsbio, flags & ~SMIME_TEXT))
++            goto err;
+ 
+         if (flags & CMS_TEXT) {
+             if (!SMIME_text(tmpout, out)) {
+@@ -882,7 +883,9 @@ int CMS_final(CMS_ContentInfo *cms, BIO *data, BIO *dcont, unsigned int flags)
+         return 0;
+     }
+ 
+-    ret = SMIME_crlf_copy(data, cmsbio, flags);
++    if (!SMIME_crlf_copy(data, cmsbio, flags)) {
++        goto err;
++    }
+ 
+     (void)BIO_flush(cmsbio);
+ 
+@@ -890,6 +893,9 @@ int CMS_final(CMS_ContentInfo *cms, BIO *data, BIO *dcont, unsigned int flags)
+         ERR_raise(ERR_LIB_CMS, CMS_R_CMS_DATAFINAL_ERROR);
+         goto err;
+     }
++
++    ret = 1;
++
+ err:
+     do_free_upto(cmsbio, dcont);
+ 
 diff --git a/crypto/core_algorithm.c b/crypto/core_algorithm.c
 index 1c1cd8ff31b5..c245c814d98c 100644
 --- a/crypto/core_algorithm.c
@@ -931,6 +1149,27 @@ index 70ec25079df9..a511e887a9ba 100644
  
  GENERATE[ecp_nistz256-x86.S]=asm/ecp_nistz256-x86.pl
  
+diff --git a/crypto/ec/ec_key.c b/crypto/ec/ec_key.c
+index 979fde116d8d..729d338b3379 100644
+--- a/crypto/ec/ec_key.c
++++ b/crypto/ec/ec_key.c
+@@ -720,6 +720,16 @@ int EC_KEY_set_private_key(EC_KEY *key, const BIGNUM *priv_key)
+         && key->meth->set_private(key, priv_key) == 0)
+         return 0;
+ 
++    /*
++     * Return `0` to comply with legacy behavior for this function, see
++     * https://github.com/openssl/openssl/issues/18744#issuecomment-1195175696
++     */
++    if (priv_key == NULL) {
++        BN_clear_free(key->priv_key);
++        key->priv_key = NULL;
++        return 0; /* intentional for legacy compatibility */
++    }
++
+     /*
+      * We should never leak the bit length of the secret scalar in the key,
+      * so we always set the `BN_FLG_CONSTTIME` flag on the internal `BIGNUM`
 diff --git a/crypto/encode_decode/decoder_meth.c b/crypto/encode_decode/decoder_meth.c
 index 12f23a619367..56899a926981 100644
 --- a/crypto/encode_decode/decoder_meth.c
@@ -1474,6 +1713,31 @@ index 2520d71f2f3b..0d62f1c7bf16 100644
          if (cbio == NULL) {
              if (bio == NULL) /* cbio was not provided by caller */
                  BIO_free_all(orig_bio);
+diff --git a/crypto/mem_sec.c b/crypto/mem_sec.c
+index c2cc2cbf3240..9458135572c0 100644
+--- a/crypto/mem_sec.c
++++ b/crypto/mem_sec.c
+@@ -23,6 +23,20 @@
+ #ifndef OPENSSL_NO_SECURE_MEMORY
+ # if defined(_WIN32)
+ #  include <windows.h>
++#  if defined(WINAPI_FAMILY_PARTITION) \
++     && !WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP | WINAPI_PARTITION_SYSTEM)
++/*
++ * While VirtualLock is available under the app partition (e.g. UWP),
++ * the headers do not define the API. Define it ourselves instead.
++ */
++WINBASEAPI
++BOOL
++WINAPI
++VirtualLock(
++    _In_ LPVOID lpAddress,
++    _In_ SIZE_T dwSize
++    );
++#  endif
+ # endif
+ # include <stdlib.h>
+ # include <assert.h>
 diff --git a/crypto/objects/obj_dat.c b/crypto/objects/obj_dat.c
 index 653cc9ad94dc..227f72df1544 100644
 --- a/crypto/objects/obj_dat.c
@@ -1488,6 +1752,19 @@ index 653cc9ad94dc..227f72df1544 100644
      tmpoid->sn = (char *)sn;
      tmpoid->ln = (char *)ln;
  
+diff --git a/crypto/pem/pem_lib.c b/crypto/pem/pem_lib.c
+index 50975070198f..fa24831fe383 100644
+--- a/crypto/pem/pem_lib.c
++++ b/crypto/pem/pem_lib.c
+@@ -627,7 +627,7 @@ int PEM_write_bio(BIO *bp, const char *name, const char *header,
+         (BIO_write(bp, "-----\n", 6) != 6))
+         goto err;
+ 
+-    i = strlen(header);
++    i = header != NULL ? strlen(header) : 0;
+     if (i > 0) {
+         if ((BIO_write(bp, header, i) != i) || (BIO_write(bp, "\n", 1) != 1))
+             goto err;
 diff --git a/crypto/pkcs12/p12_decr.c b/crypto/pkcs12/p12_decr.c
 index 87232e773794..c4c63a2701a7 100644
 --- a/crypto/pkcs12/p12_decr.c
@@ -1501,6 +1778,20 @@ index 87232e773794..c4c63a2701a7 100644
                  ERR_raise(ERR_LIB_PKCS12, ERR_R_INTERNAL_ERROR);
                  goto err;
              }
+diff --git a/crypto/pkcs7/pk7_smime.c b/crypto/pkcs7/pk7_smime.c
+index 60959ba0debc..cc5f0b33e88b 100644
+--- a/crypto/pkcs7/pk7_smime.c
++++ b/crypto/pkcs7/pk7_smime.c
+@@ -81,7 +81,8 @@ int PKCS7_final(PKCS7 *p7, BIO *data, int flags)
+         return 0;
+     }
+ 
+-    SMIME_crlf_copy(data, p7bio, flags);
++    if (!SMIME_crlf_copy(data, p7bio, flags))
++        goto err;
+ 
+     (void)BIO_flush(p7bio);
+ 
 diff --git a/crypto/property/property.c b/crypto/property/property.c
 index 790abfd13be8..dec0bdb45eac 100644
 --- a/crypto/property/property.c
@@ -1832,6 +2123,66 @@ index 999d4c5e9fb9..a5b0d1b0957c 100644
              get_loader_from_store,
              put_loader_in_store,
              construct_loader,
+diff --git a/crypto/threads_win.c b/crypto/threads_win.c
+index d65b3826d93a..b5e4d18a84d8 100644
+--- a/crypto/threads_win.c
++++ b/crypto/threads_win.c
+@@ -14,6 +14,18 @@
+ # endif
+ #endif
+ 
++/*
++ * VC++ 2008 or earlier x86 compilers do not have an inline implementation
++ * of InterlockedOr64 for 32bit and will fail to run on Windows XP 32bit.
++ * https://docs.microsoft.com/en-us/cpp/intrinsics/interlockedor-intrinsic-functions#requirements
++ * To work around this problem, we implement a manual locking mechanism for
++ * only VC++ 2008 or earlier x86 compilers.
++ */
++
++#if (defined(_MSC_VER) && defined(_M_IX86) && _MSC_VER <= 1500)
++# define NO_INTERLOCKEDOR64
++#endif
++
+ #include <openssl/crypto.h>
+ 
+ #if defined(OPENSSL_THREADS) && !defined(CRYPTO_TDEBUG) && defined(OPENSSL_SYS_WINDOWS)
+@@ -207,14 +219,36 @@ int CRYPTO_atomic_add(int *val, int amount, int *ret, CRYPTO_RWLOCK *lock)
+ int CRYPTO_atomic_or(uint64_t *val, uint64_t op, uint64_t *ret,
+                      CRYPTO_RWLOCK *lock)
+ {
++#if (defined(NO_INTERLOCKEDOR64))
++    if (lock == NULL || !CRYPTO_THREAD_write_lock(lock))
++        return 0;
++    *val |= op;
++    *ret = *val;
++
++    if (!CRYPTO_THREAD_unlock(lock))
++        return 0;
++
++    return 1;
++#else
+     *ret = (uint64_t)InterlockedOr64((LONG64 volatile *)val, (LONG64)op) | op;
+     return 1;
++#endif
+ }
+ 
+ int CRYPTO_atomic_load(uint64_t *val, uint64_t *ret, CRYPTO_RWLOCK *lock)
+ {
++#if (defined(NO_INTERLOCKEDOR64))
++    if (lock == NULL || !CRYPTO_THREAD_read_lock(lock))
++        return 0;
++    *ret = *val;
++    if (!CRYPTO_THREAD_unlock(lock))
++        return 0;
++
++    return 1;
++#else
+     *ret = (uint64_t)InterlockedOr64((LONG64 volatile *)val, 0);
+     return 1;
++#endif
+ }
+ 
+ int openssl_init_fork_handlers(void)
 diff --git a/crypto/x509/v3_addr.c b/crypto/x509/v3_addr.c
 index 4205e7d7afbb..3fc5f3d62015 100644
 --- a/crypto/x509/v3_addr.c
@@ -2306,6 +2657,21 @@ index a1097904df1d..4cfb7ce4ee05 100644
  L<openssl-cms(1)>,
  L<openssl-crl(1)>,
  L<openssl-crl2pkcs7(1)>,
+diff --git a/doc/man1/openssl-ec.pod.in b/doc/man1/openssl-ec.pod.in
+index 869670125789..f6f1e3882ed7 100644
+--- a/doc/man1/openssl-ec.pod.in
++++ b/doc/man1/openssl-ec.pod.in
+@@ -118,8 +118,8 @@ a public key.
+ =item B<-conv_form> I<arg>
+ 
+ This specifies how the points on the elliptic curve are converted
+-into octet strings. Possible values are: B<compressed> (the default
+-value), B<uncompressed> and B<hybrid>. For more information regarding
++into octet strings. Possible values are: B<compressed>, B<uncompressed> (the
++default value) and B<hybrid>. For more information regarding
+ the point conversion forms please read the X9.62 standard.
+ B<Note> Due to patent issues the B<compressed> option is disabled
+ by default for binary curves and can be enabled by defining
 diff --git a/doc/man1/openssl-x509.pod.in b/doc/man1/openssl-x509.pod.in
 index b86f409ce81e..d05f380bdeaf 100644
 --- a/doc/man1/openssl-x509.pod.in
@@ -2424,6 +2790,108 @@ index b6f4029a678d..5c7bf9465751 100644
  
  =back
  
+diff --git a/doc/man3/DH_new.pod b/doc/man3/DH_new.pod
+index 62c61c3d393b..dc073b4e3f95 100644
+--- a/doc/man3/DH_new.pod
++++ b/doc/man3/DH_new.pod
+@@ -8,6 +8,10 @@ DH_new, DH_free - allocate and free DH objects
+ 
+  #include <openssl/dh.h>
+ 
++The following functions have been deprecated since OpenSSL 3.0, and can be
++hidden entirely by defining B<OPENSSL_API_COMPAT> with a suitable version value,
++see L<openssl_user_macros(7)>:
++
+  DH* DH_new(void);
+ 
+  void DH_free(DH *dh);
+@@ -32,7 +36,14 @@ DH_free() returns no value.
+ 
+ L<DH_new(3)>, L<ERR_get_error(3)>,
+ L<DH_generate_parameters(3)>,
+-L<DH_generate_key(3)>
++L<DH_generate_key(3)>,
++L<EVP_PKEY-DH(7)>
++
++=head1 HISTORY
++
++All of these functions were deprecated in OpenSSL 3.0.
++
++For replacement see EVP_PKEY-DH(7).
+ 
+ =head1 COPYRIGHT
+ 
+diff --git a/doc/man3/DH_new_by_nid.pod b/doc/man3/DH_new_by_nid.pod
+index d5ad0ff6ce93..808205f1960d 100644
+--- a/doc/man3/DH_new_by_nid.pod
++++ b/doc/man3/DH_new_by_nid.pod
+@@ -7,12 +7,13 @@ DH_new_by_nid, DH_get_nid - create or get DH named parameters
+ =head1 SYNOPSIS
+ 
+  #include <openssl/dh.h>
+- DH *DH_new_by_nid(int nid);
+ 
+ The following functions have been deprecated since OpenSSL 3.0, and can be
+ hidden entirely by defining B<OPENSSL_API_COMPAT> with a suitable version value,
+ see L<openssl_user_macros(7)>:
+ 
++ DH *DH_new_by_nid(int nid);
++
+  int DH_get_nid(const DH *dh);
+ 
+ =head1 DESCRIPTION
+@@ -37,7 +38,7 @@ and optionally q, otherwise it returns B<NID_undef> if there is no match.
+ 
+ =head1 HISTORY
+ 
+-The DH_get_nid() function was deprecated in OpenSSL 3.0.
++All of these functions were deprecated in OpenSSL 3.0.
+ 
+ =head1 COPYRIGHT
+ 
+diff --git a/doc/man3/EC_KEY_new.pod b/doc/man3/EC_KEY_new.pod
+index ce5f5e491f73..98c9adc8ae3a 100644
+--- a/doc/man3/EC_KEY_new.pod
++++ b/doc/man3/EC_KEY_new.pod
+@@ -43,7 +43,7 @@ hidden entirely by defining B<OPENSSL_API_COMPAT> with a suitable version value,
+  const EC_GROUP *EC_KEY_get0_group(const EC_KEY *key);
+  int EC_KEY_set_group(EC_KEY *key, const EC_GROUP *group);
+  const BIGNUM *EC_KEY_get0_private_key(const EC_KEY *key);
+- int EC_KEY_set_private_key(EC_KEY *key, const BIGNUM *prv);
++ int EC_KEY_set_private_key(EC_KEY *key, const BIGNUM *priv_key);
+  const EC_POINT *EC_KEY_get0_public_key(const EC_KEY *key);
+  int EC_KEY_set_public_key(EC_KEY *key, const EC_POINT *pub);
+  point_conversion_form_t EC_KEY_get_conv_form(const EC_KEY *key);
+@@ -136,7 +136,9 @@ that it is valid.
+ The functions EC_KEY_get0_group(), EC_KEY_set_group(),
+ EC_KEY_get0_private_key(), EC_KEY_set_private_key(), EC_KEY_get0_public_key(),
+ and EC_KEY_set_public_key() get and set the EC_GROUP object, the private key,
+-and the EC_POINT public key for the I<key> respectively.
++and the EC_POINT public key for the B<key> respectively. The function
++EC_KEY_set_private_key() accepts NULL as the priv_key argument to securely clear
++the private key component from the EC_KEY.
+ 
+ The functions EC_KEY_get_conv_form() and EC_KEY_set_conv_form() get and set the
+ point_conversion_form for the I<key>. For a description of
+@@ -197,10 +199,14 @@ EC_KEY_copy() returns a pointer to the destination key, or NULL on error.
+ 
+ EC_KEY_get0_engine() returns a pointer to an ENGINE, or NULL if it wasn't set.
+ 
+-EC_KEY_up_ref(), EC_KEY_set_group(), EC_KEY_set_private_key(),
+-EC_KEY_set_public_key(), EC_KEY_precompute_mult(), EC_KEY_generate_key(),
+-EC_KEY_check_key(), EC_KEY_set_public_key_affine_coordinates(),
+-EC_KEY_oct2key() and EC_KEY_oct2priv() return 1 on success or 0 on error.
++EC_KEY_up_ref(), EC_KEY_set_group(), EC_KEY_set_public_key(),
++EC_KEY_precompute_mult(), EC_KEY_generate_key(), EC_KEY_check_key(),
++EC_KEY_set_public_key_affine_coordinates(), EC_KEY_oct2key() and
++EC_KEY_oct2priv() return 1 on success or 0 on error.
++
++EC_KEY_set_private_key() returns 1 on success or 0 on error except when the
++priv_key argument is NULL, in that case it returns 0, for legacy compatibility,
++and should not be treated as an error.
+ 
+ EC_KEY_get0_group() returns the EC_GROUP associated with the EC_KEY.
+ 
 diff --git a/doc/man3/EVP_PKEY_gettable_params.pod b/doc/man3/EVP_PKEY_gettable_params.pod
 index c3dfe4e30dc6..1afda9c19b7f 100644
 --- a/doc/man3/EVP_PKEY_gettable_params.pod
@@ -2445,6 +2913,19 @@ index c3dfe4e30dc6..1afda9c19b7f 100644
   BN_clear_free(bn_priv);
  
  =head1 SEE ALSO
+diff --git a/doc/man3/OPENSSL_LH_COMPFUNC.pod b/doc/man3/OPENSSL_LH_COMPFUNC.pod
+index 82beda458bc4..b4c21dba22db 100644
+--- a/doc/man3/OPENSSL_LH_COMPFUNC.pod
++++ b/doc/man3/OPENSSL_LH_COMPFUNC.pod
+@@ -28,7 +28,7 @@ OPENSSL_LH_doall, OPENSSL_LH_doall_arg, OPENSSL_LH_error
+ 
+  TYPE *lh_TYPE_insert(LHASH_OF(TYPE) *table, TYPE *data);
+  TYPE *lh_TYPE_delete(LHASH_OF(TYPE) *table, TYPE *data);
+- TYPE *lh_retrieve(LHASH_OF(TYPE) *table, TYPE *data);
++ TYPE *lh_TYPE_retrieve(LHASH_OF(TYPE) *table, TYPE *data);
+ 
+  void lh_TYPE_doall(LHASH_OF(TYPE) *table, OPENSSL_LH_DOALL_FUNC func);
+  void lh_TYPE_doall_arg(LHASH_OF(TYPE) *table, OPENSSL_LH_DOALL_FUNCARG func,
 diff --git a/doc/man3/OSSL_HTTP_REQ_CTX.pod b/doc/man3/OSSL_HTTP_REQ_CTX.pod
 index ad2d73115350..a2495d35a527 100644
 --- a/doc/man3/OSSL_HTTP_REQ_CTX.pod
@@ -2979,6 +3460,28 @@ index 8a05a1e528ac..a3f6c562b6d0 100644
  
  X509_add_ext() returns 1 on success and 0 on error.
  
+diff --git a/doc/man7/EVP_KDF-X942-ASN1.pod b/doc/man7/EVP_KDF-X942-ASN1.pod
+index c01ec466fa15..58f0d2b15e2c 100644
+--- a/doc/man7/EVP_KDF-X942-ASN1.pod
++++ b/doc/man7/EVP_KDF-X942-ASN1.pod
+@@ -30,7 +30,7 @@ can be used with the EVP_KDF_fetch() function.
+ 
+ These parameters work as described in L<EVP_KDF(3)/PARAMETERS>.
+ 
+-=item "key" (B<OSSL_KDF_PARAM_KEY>) <octet string>
++=item "secret" (B<OSSL_KDF_PARAM_SECRET>) <octet string>
+ 
+ The shared secret used for key derivation.  This parameter sets the secret.
+ 
+@@ -60,7 +60,7 @@ An optional octet string containing public info contributed by the responder.
+ An optional octet string containing some additional, mutually-known public
+ information. Setting this value also sets "use-keybits" to 0.
+ 
+-=item "use-keybits" (B<OSSL_KDF_PARAM_X942_SUPP_PRIVINFO>) <integer>
++=item "use-keybits" (B<OSSL_KDF_PARAM_X942_USE_KEYBITS>) <integer>
+ 
+ The default value of 1 will use the KEK key length (in bits) as the
+ "supp-pubinfo". A value of 0 disables setting the "supp-pubinfo".
 diff --git a/doc/man7/EVP_SIGNATURE-RSA.pod b/doc/man7/EVP_SIGNATURE-RSA.pod
 index 06ca036f0c46..440e1c634f84 100644
 --- a/doc/man7/EVP_SIGNATURE-RSA.pod
@@ -3096,6 +3599,69 @@ index 7e9a397a3b49..d09274d0c92c 100644
  int ossl_method_store_add(OSSL_METHOD_STORE *store, const OSSL_PROVIDER *prov,
                            int nid, const char *properties, void *method,
                            int (*method_up_ref)(void *),
+diff --git a/providers/fips/self_test.c b/providers/fips/self_test.c
+index 346d7eff66d9..80d048a847b0 100644
+--- a/providers/fips/self_test.c
++++ b/providers/fips/self_test.c
+@@ -104,7 +104,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
+     return TRUE;
+ }
+ 
+-#elif defined(__GNUC__)
++#elif defined(__GNUC__) && !defined(_AIX)
+ # undef DEP_INIT_ATTRIBUTE
+ # undef DEP_FINI_ATTRIBUTE
+ # define DEP_INIT_ATTRIBUTE static __attribute__((constructor))
+@@ -114,7 +114,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
+ # pragma init(init)
+ # pragma fini(cleanup)
+ 
+-#elif defined(_AIX)
++#elif defined(_AIX) && !defined(__GNUC__)
+ void _init(void);
+ void _cleanup(void);
+ # pragma init(_init)
+diff --git a/providers/implementations/ciphers/ciphercommon_gcm.c b/providers/implementations/ciphers/ciphercommon_gcm.c
+index c4301f6b8240..23f28abf9595 100644
+--- a/providers/implementations/ciphers/ciphercommon_gcm.c
++++ b/providers/implementations/ciphers/ciphercommon_gcm.c
+@@ -25,6 +25,10 @@ static int gcm_cipher_internal(PROV_GCM_CTX *ctx, unsigned char *out,
+                                size_t *padlen, const unsigned char *in,
+                                size_t len);
+ 
++/*
++ * Called from EVP_CipherInit when there is currently no context via
++ * the new_ctx() function
++ */
+ void ossl_gcm_initctx(void *provctx, PROV_GCM_CTX *ctx, size_t keybits,
+                       const PROV_GCM_HW *hw)
+ {
+@@ -38,6 +42,9 @@ void ossl_gcm_initctx(void *provctx, PROV_GCM_CTX *ctx, size_t keybits,
+     ctx->libctx = PROV_LIBCTX_OF(provctx);
+ }
+ 
++/*
++ * Called by EVP_CipherInit via the _einit and _dinit functions
++ */
+ static int gcm_init(void *vctx, const unsigned char *key, size_t keylen,
+                     const unsigned char *iv, size_t ivlen,
+                     const OSSL_PARAM params[], int enc)
+@@ -66,6 +73,7 @@ static int gcm_init(void *vctx, const unsigned char *key, size_t keylen,
+         }
+         if (!ctx->hw->setkey(ctx, key, ctx->keylen))
+             return 0;
++        ctx->tls_enc_records = 0;
+     }
+     return ossl_gcm_set_ctx_params(ctx, params);
+ }
+@@ -447,7 +455,6 @@ static int gcm_tls_init(PROV_GCM_CTX *dat, unsigned char *aad, size_t aad_len)
+     buf = dat->buf;
+     memcpy(buf, aad, aad_len);
+     dat->tls_aad_len = aad_len;
+-    dat->tls_enc_records = 0;
+ 
+     len = buf[aad_len - 2] << 8 | buf[aad_len - 1];
+     /* Correct length for explicit iv. */
 diff --git a/providers/implementations/encode_decode/encode_key2text.c b/providers/implementations/encode_decode/encode_key2text.c
 index 80d6f7b35fdc..7d983f5e51c6 100644
 --- a/providers/implementations/encode_decode/encode_key2text.c
@@ -3135,6 +3701,116 @@ index 704705425a6d..a21b74dd8685 100644
  #  ifndef STATUS_SUCCESS
  #   define STATUS_SUCCESS ((NTSTATUS)0x00000000L)
  #  endif
+diff --git a/providers/implementations/signature/eddsa_sig.c b/providers/implementations/signature/eddsa_sig.c
+index eb1a76912838..9a9bb77eae43 100644
+--- a/providers/implementations/signature/eddsa_sig.c
++++ b/providers/implementations/signature/eddsa_sig.c
+@@ -165,8 +165,14 @@ int ed25519_digest_sign(void *vpeddsactx, unsigned char *sigret,
+         return 0;
+     }
+ #ifdef S390X_EC_ASM
+-    if (S390X_CAN_SIGN(ED25519))
+-        return s390x_ed25519_digestsign(edkey, sigret, tbs, tbslen);
++    if (S390X_CAN_SIGN(ED25519)) {
++	    if (s390x_ed25519_digestsign(edkey, sigret, tbs, tbslen) == 0) {
++		    ERR_raise(ERR_LIB_PROV, PROV_R_FAILED_TO_SIGN);
++		    return 0;
++	    }
++	    *siglen = ED25519_SIGSIZE;
++	    return 1;
++    }
+ #endif /* S390X_EC_ASM */
+     if (ossl_ed25519_sign(sigret, tbs, tbslen, edkey->pubkey, edkey->privkey,
+                           peddsactx->libctx, NULL) == 0) {
+@@ -196,8 +202,14 @@ int ed448_digest_sign(void *vpeddsactx, unsigned char *sigret,
+         return 0;
+     }
+ #ifdef S390X_EC_ASM
+-    if (S390X_CAN_SIGN(ED448))
+-        return s390x_ed448_digestsign(edkey, sigret, tbs, tbslen);
++    if (S390X_CAN_SIGN(ED448)) {
++        if (s390x_ed448_digestsign(edkey, sigret, tbs, tbslen) == 0) {
++		ERR_raise(ERR_LIB_PROV, PROV_R_FAILED_TO_SIGN);
++		return 0;
++	}
++	*siglen = ED448_SIGSIZE;
++	return 1;
++    }
+ #endif /* S390X_EC_ASM */
+     if (ossl_ed448_sign(peddsactx->libctx, sigret, tbs, tbslen, edkey->pubkey,
+                         edkey->privkey, NULL, 0, edkey->propq) == 0) {
+diff --git a/ssl/ktls.c b/ssl/ktls.c
+index 79d980959e3e..2b3217053043 100644
+--- a/ssl/ktls.c
++++ b/ssl/ktls.c
+@@ -66,8 +66,11 @@ int ktls_configure_crypto(const SSL *s, const EVP_CIPHER *c, EVP_CIPHER_CTX *dd,
+     case SSL_AES128GCM:
+     case SSL_AES256GCM:
+         crypto_info->cipher_algorithm = CRYPTO_AES_NIST_GCM_16;
+-        if (s->version == TLS1_3_VERSION)
++        if (s->version == TLS1_3_VERSION) {
+             crypto_info->iv_len = EVP_CIPHER_CTX_get_iv_length(dd);
++            if (crypto_info->iv_len < 0)
++                return 0;
++        }
+         else
+             crypto_info->iv_len = EVP_GCM_TLS_FIXED_IV_LEN;
+         break;
+diff --git a/ssl/record/rec_layer_d1.c b/ssl/record/rec_layer_d1.c
+index 7cf3169c39d6..7f3d1a7f0ddf 100644
+--- a/ssl/record/rec_layer_d1.c
++++ b/ssl/record/rec_layer_d1.c
+@@ -874,6 +874,10 @@ int do_dtls1_write(SSL *s, int type, const unsigned char *buf,
+         int mode = EVP_CIPHER_CTX_get_mode(s->enc_write_ctx);
+         if (mode == EVP_CIPH_CBC_MODE) {
+             eivlen = EVP_CIPHER_CTX_get_iv_length(s->enc_write_ctx);
++            if (eivlen < 0) {
++                SSLfatal(s, SSL_AD_INTERNAL_ERROR, SSL_R_LIBRARY_BUG);
++                return -1;
++            }
+             if (eivlen <= 1)
+                 eivlen = 0;
+         }
+diff --git a/ssl/record/rec_layer_s3.c b/ssl/record/rec_layer_s3.c
+index d26437f026c3..e8b5654c1e23 100644
+--- a/ssl/record/rec_layer_s3.c
++++ b/ssl/record/rec_layer_s3.c
+@@ -832,6 +832,10 @@ int do_ssl3_write(SSL *s, int type, const unsigned char *buf,
+         int mode = EVP_CIPHER_CTX_get_mode(s->enc_write_ctx);
+         if (mode == EVP_CIPH_CBC_MODE) {
+             eivlen = EVP_CIPHER_CTX_get_iv_length(s->enc_write_ctx);
++            if (eivlen < 0) {
++                SSLfatal(s, SSL_AD_INTERNAL_ERROR, SSL_R_LIBRARY_BUG);
++                goto err;
++	    }
+             if (eivlen <= 1)
+                 eivlen = 0;
+         } else if (mode == EVP_CIPH_GCM_MODE) {
+diff --git a/ssl/record/ssl3_record_tls13.c b/ssl/record/ssl3_record_tls13.c
+index 8671b610e7f2..45eefcede0b6 100644
+--- a/ssl/record/ssl3_record_tls13.c
++++ b/ssl/record/ssl3_record_tls13.c
+@@ -25,7 +25,8 @@ int tls13_enc(SSL *s, SSL3_RECORD *recs, size_t n_recs, int sending,
+ {
+     EVP_CIPHER_CTX *ctx;
+     unsigned char iv[EVP_MAX_IV_LENGTH], recheader[SSL3_RT_HEADER_LENGTH];
+-    size_t ivlen, taglen, offset, loop, hdrlen;
++    size_t taglen, offset, loop, hdrlen;
++    int ivlen;
+     unsigned char *staticiv;
+     unsigned char *seq;
+     int lenu, lenf;
+@@ -62,6 +63,10 @@ int tls13_enc(SSL *s, SSL3_RECORD *recs, size_t n_recs, int sending,
+     }
+ 
+     ivlen = EVP_CIPHER_CTX_get_iv_length(ctx);
++    if (ivlen < 0) {
++        SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);
++        return 0;
++    }
+ 
+     if (s->early_data_state == SSL_EARLY_DATA_WRITING
+             || s->early_data_state == SSL_EARLY_DATA_WRITE_RETRY) {
 diff --git a/ssl/s3_lib.c b/ssl/s3_lib.c
 index f530c5066d6b..78d4f040565d 100644
 --- a/ssl/s3_lib.c
@@ -3173,6 +3849,58 @@ index 54431b79c66a..942ab5c6db81 100644
          if (mac_pkey_type != NULL)
              *mac_pkey_type = ctx->ssl_mac_pkey_id[i];
          if (mac_secret_size != NULL)
+diff --git a/ssl/ssl_sess.c b/ssl/ssl_sess.c
+index 085dcfba6ce2..68b57a532bfe 100644
+--- a/ssl/ssl_sess.c
++++ b/ssl/ssl_sess.c
+@@ -748,6 +748,25 @@ int SSL_CTX_add_session(SSL_CTX *ctx, SSL_SESSION *c)
+         c->time = time(NULL);
+         ssl_session_calculate_timeout(c);
+     }
++
++    if (s == NULL) {
++        /*
++         * new cache entry -- remove old ones if cache has become too large
++         * delete cache entry *before* add, so we don't remove the one we're adding!
++         */
++
++        ret = 1;
++
++        if (SSL_CTX_sess_get_cache_size(ctx) > 0) {
++            while (SSL_CTX_sess_number(ctx) >= SSL_CTX_sess_get_cache_size(ctx)) {
++                if (!remove_session_lock(ctx, ctx->session_cache_tail, 0))
++                    break;
++                else
++                    ssl_tsan_counter(ctx, &ctx->stats.sess_cache_full);
++            }
++        }
++    }
++
+     SSL_SESSION_list_add(ctx, c);
+ 
+     if (s != NULL) {
+@@ -758,21 +777,6 @@ int SSL_CTX_add_session(SSL_CTX *ctx, SSL_SESSION *c)
+ 
+         SSL_SESSION_free(s);    /* s == c */
+         ret = 0;
+-    } else {
+-        /*
+-         * new cache entry -- remove old ones if cache has become too large
+-         */
+-
+-        ret = 1;
+-
+-        if (SSL_CTX_sess_get_cache_size(ctx) > 0) {
+-            while (SSL_CTX_sess_number(ctx) > SSL_CTX_sess_get_cache_size(ctx)) {
+-                if (!remove_session_lock(ctx, ctx->session_cache_tail, 0))
+-                    break;
+-                else
+-                    ssl_tsan_counter(ctx, &ctx->stats.sess_cache_full);
+-            }
+-        }
+     }
+     CRYPTO_THREAD_unlock(ctx->lock);
+     return ret;
 diff --git a/ssl/statem/extensions_srvr.c b/ssl/statem/extensions_srvr.c
 index 7a38e01e436c..bf89e8247d6a 100644
 --- a/ssl/statem/extensions_srvr.c
@@ -3209,6 +3937,62 @@ index b59eddae332a..3af7234342d2 100644
                  SSLfatal(s, SSL_AD_ILLEGAL_PARAMETER,
                           SSL_R_CIPHERSUITE_DIGEST_HAS_CHANGED);
                  return 0;
+diff --git a/ssl/statem/statem_srvr.c b/ssl/statem/statem_srvr.c
+index 79f9832083a4..5626e4ea2aee 100644
+--- a/ssl/statem/statem_srvr.c
++++ b/ssl/statem/statem_srvr.c
+@@ -3772,6 +3772,10 @@ static int construct_stateless_ticket(SSL *s, WPACKET *pkt, uint32_t age_add,
+             goto err;
+         }
+         iv_len = EVP_CIPHER_CTX_get_iv_length(ctx);
++        if (iv_len < 0) {
++            SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);
++            goto err;
++        }
+     } else {
+         EVP_CIPHER *cipher = EVP_CIPHER_fetch(s->ctx->libctx, "AES-256-CBC",
+                                               s->ctx->propq);
+diff --git a/ssl/t1_lib.c b/ssl/t1_lib.c
+index 48a0b7f6e590..51c2283db915 100644
+--- a/ssl/t1_lib.c
++++ b/ssl/t1_lib.c
+@@ -1785,7 +1785,7 @@ SSL_TICKET_STATUS tls_decrypt_ticket(SSL *s, const unsigned char *etick,
+     SSL_SESSION *sess = NULL;
+     unsigned char *sdec;
+     const unsigned char *p;
+-    int slen, renew_ticket = 0, declen;
++    int slen, ivlen, renew_ticket = 0, declen;
+     SSL_TICKET_STATUS ret = SSL_TICKET_FATAL_ERR_OTHER;
+     size_t mlen;
+     unsigned char tick_hmac[EVP_MAX_MD_SIZE];
+@@ -1898,9 +1898,14 @@ SSL_TICKET_STATUS tls_decrypt_ticket(SSL *s, const unsigned char *etick,
+         goto end;
+     }
+ 
++    ivlen = EVP_CIPHER_CTX_get_iv_length(ctx);
++    if (ivlen < 0) {
++        ret = SSL_TICKET_FATAL_ERR_OTHER;
++        goto end;
++    }
++
+     /* Sanity check ticket length: must exceed keyname + IV + HMAC */
+-    if (eticklen <=
+-        TLSEXT_KEYNAME_LENGTH + EVP_CIPHER_CTX_get_iv_length(ctx) + mlen) {
++    if (eticklen <= TLSEXT_KEYNAME_LENGTH + ivlen + mlen) {
+         ret = SSL_TICKET_NO_DECRYPT;
+         goto end;
+     }
+@@ -1918,8 +1923,8 @@ SSL_TICKET_STATUS tls_decrypt_ticket(SSL *s, const unsigned char *etick,
+     }
+     /* Attempt to decrypt session data */
+     /* Move p after IV to start of encrypted ticket, update length */
+-    p = etick + TLSEXT_KEYNAME_LENGTH + EVP_CIPHER_CTX_get_iv_length(ctx);
+-    eticklen -= TLSEXT_KEYNAME_LENGTH + EVP_CIPHER_CTX_get_iv_length(ctx);
++    p = etick + TLSEXT_KEYNAME_LENGTH + ivlen;
++    eticklen -= TLSEXT_KEYNAME_LENGTH + ivlen;
+     sdec = OPENSSL_malloc(eticklen);
+     if (sdec == NULL || EVP_DecryptUpdate(ctx, sdec, &slen, p,
+                                           (int)eticklen) <= 0) {
 diff --git a/ssl/tls13_enc.c b/ssl/tls13_enc.c
 index 13b4d71a1e4d..07d065e35e95 100644
 --- a/ssl/tls13_enc.c
@@ -3304,6 +4088,58 @@ index 21f9355b8ba3..b9766aab20fe 100755
  ./mkcert.sh genee "CA" ca-key ca-nonca root-key root-cert
  ./mkcert.sh gen_nonbc_ca "CA" ca-key ca-nonbc root-key root-cert
  ./mkcert.sh genca "CA" ca-key2 ca-cert2 root-key root-cert
+diff --git a/test/ec_internal_test.c b/test/ec_internal_test.c
+index 57092942a16c..5076f9894d5b 100644
+--- a/test/ec_internal_test.c
++++ b/test/ec_internal_test.c
+@@ -259,6 +259,39 @@ static int underflow_test(void)
+ }
+ #endif
+ 
++/*
++ * Tests behavior of the EC_KEY_set_private_key
++ */
++static int set_private_key(void)
++{
++    EC_KEY *key = NULL, *aux_key = NULL;
++    int testresult = 0;
++
++    key = EC_KEY_new_by_curve_name(NID_secp224r1);
++    aux_key = EC_KEY_new_by_curve_name(NID_secp224r1);
++    if (!TEST_ptr(key)
++        || !TEST_ptr(aux_key)
++        || !TEST_int_eq(EC_KEY_generate_key(key), 1)
++        || !TEST_int_eq(EC_KEY_generate_key(aux_key), 1))
++        goto err;
++
++    /* Test setting a valid private key */
++    if (!TEST_int_eq(EC_KEY_set_private_key(key, aux_key->priv_key), 1))
++        goto err;
++
++    /* Test compliance with legacy behavior for NULL private keys */
++    if (!TEST_int_eq(EC_KEY_set_private_key(key, NULL), 0)
++        || !TEST_ptr_null(key->priv_key))
++        goto err;
++
++    testresult = 1;
++
++ err:
++    EC_KEY_free(key);
++    EC_KEY_free(aux_key);
++    return testresult;
++}
++
+ /*
+  * Tests behavior of the decoded_from_explicit_params flag and API
+  */
+@@ -416,6 +449,7 @@ int setup_tests(void)
+ #ifndef OPENSSL_NO_EC_NISTP_64_GCC_128
+     ADD_TEST(underflow_test);
+ #endif
++    ADD_TEST(set_private_key);
+     ADD_TEST(decoded_flag_test);
+     ADD_ALL_TESTS(ecpkparams_i2d2i_test, crv_len);
+ 
 diff --git a/test/evp_extra_test2.c b/test/evp_extra_test2.c
 index 0021c4434140..a17afc5ff369 100644
 --- a/test/evp_extra_test2.c
@@ -3332,7 +4168,7 @@ index 0021c4434140..a17afc5ff369 100644
      EVP_PKEY_CTX_free(gctx);
      return ret;
 diff --git a/test/evp_test.c b/test/evp_test.c
-index a3ab46010566..66011c9561eb 100644
+index a3ab46010566..ce4c66ddccb3 100644
 --- a/test/evp_test.c
 +++ b/test/evp_test.c
 @@ -1424,6 +1424,8 @@ static int mac_test_run_mac(EVP_TEST *t)
@@ -3381,6 +4217,22 @@ index a3ab46010566..66011c9561eb 100644
      }
      if (expected->custom != NULL)
          params[params_n++] =
+@@ -3285,6 +3299,7 @@ static int digestsign_test_run(EVP_TEST *t)
+         t->err = "MALLOC_FAILURE";
+         goto err;
+     }
++    got_len *= 2;
+     if (!EVP_DigestSignFinal(expected->ctx, got, &got_len)) {
+         t->err = "DIGESTSIGNFINAL_ERROR";
+         goto err;
+@@ -3362,6 +3377,7 @@ static int oneshot_digestsign_test_run(EVP_TEST *t)
+         t->err = "MALLOC_FAILURE";
+         goto err;
+     }
++    got_len *= 2;
+     if (!EVP_DigestSign(expected->ctx, got, &got_len,
+                         expected->osin, expected->osin_len)) {
+         t->err = "DIGESTSIGN_ERROR";
 diff --git a/test/ffc_internal_test.c b/test/ffc_internal_test.c
 index 026158d4ba24..f3df4ab4fdb7 100644
 --- a/test/ffc_internal_test.c
@@ -3646,6 +4498,72 @@ index 325e160f36e7..491f9d9d5e1a 100644
      83:42
  GROUP: ffdhe2048
 +recommended-private-length: 224 bits
+diff --git a/test/recipes/80-test_cmp_http.t b/test/recipes/80-test_cmp_http.t
+index 92f11e8ac8a5..26ba349d6496 100644
+--- a/test/recipes/80-test_cmp_http.t
++++ b/test/recipes/80-test_cmp_http.t
+@@ -170,8 +170,8 @@ sub test_cmp_http_aspect {
+ # from $BLDTOP/test-runs/test_cmp_http and prepending the input files by SRCTOP.
+ 
+ indir data_dir() => sub {
+-    plan tests => @server_configurations * @all_aspects
+-        + (grep(/^Mock$/, @server_configurations)
++    plan tests => 1 + @server_configurations * @all_aspects
++        - (grep(/^Mock$/, @server_configurations)
+            && grep(/^certstatus$/, @all_aspects));
+ 
+     foreach my $server_name (@server_configurations) {
+@@ -196,6 +196,7 @@ indir data_dir() => sub {
+                 };
+             };
+             stop_mock_server($pid) if $pid;
++            ok(1, "killing mock server");
+           }
+         }
+     };
+@@ -293,4 +294,5 @@ sub stop_mock_server {
+     my $pid = $_[0];
+     print "Killing mock server with pid=$pid\n";
+     kill('KILL', $pid);
++    waitpid($pid, 0);
+ }
+diff --git a/test/sslapitest.c b/test/sslapitest.c
+index 2911d6e94b34..ac49f3ba91be 100644
+--- a/test/sslapitest.c
++++ b/test/sslapitest.c
+@@ -2131,6 +2131,32 @@ static int execute_test_session(int maxprot, int use_int_cache,
+                 goto end;
+         }
+     }
++    /*
++     * Make a small cache, force out all other sessions but
++     * sess2, try to add sess1, which should succeed. Then
++     * make sure it's there by checking the owners. Despite
++     * the timeouts, sess1 should have kicked out sess2
++     */
++
++    /* Make sess1 expire before sess2 */
++    if (!TEST_long_gt(SSL_SESSION_set_time(sess1, 1000), 0)
++            || !TEST_long_gt(SSL_SESSION_set_timeout(sess1, 1000), 0)
++            || !TEST_long_gt(SSL_SESSION_set_time(sess2, 2000), 0)
++            || !TEST_long_gt(SSL_SESSION_set_timeout(sess2, 2000), 0))
++        goto end;
++
++    if (!TEST_long_ne(SSL_CTX_sess_set_cache_size(sctx, 1), 0))
++        goto end;
++
++    /* Don't care about results - cache should only be sess2 at end */
++    SSL_CTX_add_session(sctx, sess1);
++    SSL_CTX_add_session(sctx, sess2);
++
++    /* Now add sess1, and make sure it remains, despite timeout */
++    if (!TEST_true(SSL_CTX_add_session(sctx, sess1))
++            || !TEST_ptr(sess1->owner)
++            || !TEST_ptr_null(sess2->owner))
++        goto end;
+ 
+     testresult = 1;
+ 
 diff --git a/test/v3ext.c b/test/v3ext.c
 index 98bd060f6717..e3f864e4ca90 100644
 --- a/test/v3ext.c
