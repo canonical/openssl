@@ -1,3 +1,11 @@
+openssl (3.0.5-3) unstable; urgency=medium
+
+  * Add cert.pem symlink pointing to ca-certificates' ca-certificates.crt
+   (Closes: #805646).
+  * Compile with OPENSSL_TLS_SECURITY_LEVEL=2 (Closes: #918727).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 18 Sep 2022 21:48:05 +0200
+
 openssl (3.0.5-2) unstable; urgency=medium
 
   * Update to commit ce3951fc30c7b ("VC++ 2008 or earlier x86 compilers…")
