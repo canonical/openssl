@@ -1,3 +1,9 @@
+openssl (3.0.5-4) unstable; urgency=medium
+
+  * Add ssl_conf() serialisation (Closes: #1020308).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 19 Sep 2022 21:59:19 +0200
+
 openssl (3.0.5-3) unstable; urgency=medium
 
   * Add cert.pem symlink pointing to ca-certificates' ca-certificates.crt
