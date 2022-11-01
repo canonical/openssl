@@ -1,3 +1,15 @@
+openssl (3.0.7-1) unstable; urgency=medium
+
+  * Import 3.0.7
+    - Using a Custom Cipher with NID_undef may lead to NULL encryption
+      (CVE-2022-3358) (Closes: #1021620).
+    - X.509 Email Address 4-byte Buffer Overflow (CVE-2022-3602).
+    - X.509 Email Address Variable Length Buffer Overflow (CVE-2022-3786).
+  * Disable rdrand engine (the opcode on x86).
+  * Remove config bits for MIPS R6, the generic MIPS config can be used.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 01 Nov 2022 21:39:01 +0100
+
 openssl (3.0.5-4) unstable; urgency=medium
 
   * Add ssl_conf() serialisation (Closes: #1020308).

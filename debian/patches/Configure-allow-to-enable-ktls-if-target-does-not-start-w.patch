@@ -23,7 +23,7 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  2 files changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/Configurations/10-main.conf b/Configurations/10-main.conf
-index 66bc81dfb422..096d53283890 100644
+index b578a3c2a861..b3b21d39990b 100644
 --- a/Configurations/10-main.conf
 +++ b/Configurations/10-main.conf
 @@ -697,7 +697,7 @@ my %targets = (
@@ -36,15 +36,15 @@ index 66bc81dfb422..096d53283890 100644
      "linux-latomic" => {
          inherit_from     => [ "linux-generic32" ],
 diff --git a/Configure b/Configure
-index 8b234f640f28..5e7b8592d2dd 100755
+index a558e5ab1a8b..9653f3d0bf10 100755
 --- a/Configure
 +++ b/Configure
-@@ -1717,7 +1717,7 @@ unless ($disabled{devcryptoeng}) {
- 
+@@ -1715,7 +1715,7 @@ unless ($disabled{devcryptoeng}) {
  unless ($disabled{ktls}) {
      $config{ktls}="";
+     my $cc = $config{CROSS_COMPILE}.$config{CC};
 -    if ($target =~ m/^linux/) {
 +    if (grep { $_ eq 'afalgeng' } @{$target{enable}}) {
-         my $usr = "/usr/$config{cross_compile_prefix}";
-         chop($usr);
-         if ($config{cross_compile_prefix} eq "") {
+         system("printf '#include <sys/types.h>\n#include <linux/tls.h>' | $cc -E - >/dev/null 2>&1");
+         if ($? != 0) {
+             disable('too-old-kernel', 'ktls');
