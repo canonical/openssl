@@ -44,6 +44,7 @@ Description: Secure Sockets Layer toolkit - shared libraries
 
 Package: libcrypto3-udeb
 Package-Type: udeb
+Build-Profiles: <!noudeb>
 Section: debian-installer
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
@@ -57,6 +58,7 @@ Description: Secure Sockets Layer toolkit - libcrypto udeb
 
 Package: libssl3-udeb
 Package-Type: udeb
+Build-Profiles: <!noudeb>
 Section: debian-installer
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}

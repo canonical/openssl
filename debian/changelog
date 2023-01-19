@@ -1,3 +1,17 @@
+openssl (3.0.7-2) unstable; urgency=medium
+
+  [ Sebastian Andrzej Siewior ]
+  * CVE-2022-3996 (X.509 Policy Constraints Double Locking) (Closes: #1027102).
+  * Add loongarch64 target (Closes: #1024414).
+  * Avoid SIGSEGV with engines, reported by ValdikSS (Closes: #1028898).
+  * Set digestname from argv[0] if it is a builtin hash name
+   (Closes:# 1025461).
+
+  [ Helmut Grohne ]
+  * Support the noudeb build profile (Closes: #1024929).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Thu, 19 Jan 2023 21:31:42 +0100
+
 openssl (3.0.7-1) unstable; urgency=medium
 
   * Import 3.0.7
