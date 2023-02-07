@@ -1327,10 +1327,10 @@ index 69a2e7f80101..0b8f010b76c0 100644
          },
          test => {
 diff --git a/test/sslapitest.c b/test/sslapitest.c
-index 19adc96b73d4..6573dbf46bad 100644
+index 1f63212f9015..4150e462c1c9 100644
 --- a/test/sslapitest.c
 +++ b/test/sslapitest.c
-@@ -9344,7 +9344,8 @@ static int test_set_tmp_dh(int idx)
+@@ -9507,7 +9507,8 @@ static int test_set_tmp_dh(int idx)
   */
  static int test_dh_auto(int idx)
  {
@@ -1340,7 +1340,7 @@ index 19adc96b73d4..6573dbf46bad 100644
      SSL *clientssl = NULL, *serverssl = NULL;
      int testresult = 0;
      EVP_PKEY *tmpkey = NULL;
-@@ -9352,14 +9353,21 @@ static int test_dh_auto(int idx)
+@@ -9515,14 +9516,21 @@ static int test_dh_auto(int idx)
      size_t expdhsize = 0;
      const char *ciphersuite = "DHE-RSA-AES128-SHA";
  
@@ -1364,7 +1364,7 @@ index 19adc96b73d4..6573dbf46bad 100644
          break;
      case 1:
          /* 2048 bit prime */
-@@ -9385,8 +9393,10 @@ static int test_dh_auto(int idx)
+@@ -9548,8 +9556,10 @@ static int test_dh_auto(int idx)
      /* No certificate cases */
      case 5:
          /* The FIPS provider doesn't support this DH size - so we ignore it */
@@ -1377,7 +1377,7 @@ index 19adc96b73d4..6573dbf46bad 100644
          ciphersuite = "ADH-AES128-SHA256:@SECLEVEL=0";
          expdhsize = 1024;
          break;
-@@ -9399,8 +9409,8 @@ static int test_dh_auto(int idx)
+@@ -9562,8 +9572,8 @@ static int test_dh_auto(int idx)
          goto end;
      }
  

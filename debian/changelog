@@ -1,3 +1,23 @@
+openssl (3.0.8-1) unstable; urgency=medium
+
+  * Import 3.0.7
+    - CVE-2023-0401 (NULL dereference during PKCS7 data verification).
+    - CVE-2023-0286 (X.400 address type confusion in X.509 GeneralName).
+    - CVE-2023-0217 (NULL dereference validating DSA public key).
+    - CVE-2023-0216 (Invalid pointer dereference in d2i_PKCS7 functions).
+    - CVE-2023-0215 (Use-after-free following BIO_new_NDEF).
+    - CVE-2022-4450 (Double free after calling PEM_read_bio_ex).
+    - CVE-2022-4304 (Timing Oracle in RSA Decryption).
+    - CVE-2022-4203 (X.509 Name Constraints Read Buffer Overflow).
+    - Padlock: fix byte swapping assembly for AES-192 and 256
+      (Closes: #1029259).
+    - Add new symbol.
+  * Make loongarch64 little endian (Closes: #1029281).
+  * Drop conflict against libssl1.0-dev.
+  * Update Standards-Version to 4.6.1. No changes required.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 07 Feb 2023 21:42:42 +0100
+
 openssl (3.0.7-2) unstable; urgency=medium
 
   [ Sebastian Andrzej Siewior ]

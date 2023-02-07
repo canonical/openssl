@@ -36,7 +36,7 @@ index b578a3c2a861..b3b21d39990b 100644
      "linux-latomic" => {
          inherit_from     => [ "linux-generic32" ],
 diff --git a/Configure b/Configure
-index a558e5ab1a8b..9653f3d0bf10 100755
+index 5ac4b5222e4f..978414d914ea 100755
 --- a/Configure
 +++ b/Configure
 @@ -1715,7 +1715,7 @@ unless ($disabled{devcryptoeng}) {
