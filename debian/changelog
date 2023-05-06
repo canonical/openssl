@@ -1,6 +1,13 @@
+openssl (3.1.0-1) experimental; urgency=medium
+
+  * Import 3.1.0
+  * Add new symbols.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 06 May 2023 12:11:09 +0200
+
 openssl (3.0.8-1) unstable; urgency=medium
 
-  * Import 3.0.7
+  * Import 3.0.8
     - CVE-2023-0401 (NULL dereference during PKCS7 data verification).
     - CVE-2023-0286 (X.400 address type confusion in X.509 GeneralName).
     - CVE-2023-0217 (NULL dereference validating DSA public key).
