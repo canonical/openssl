@@ -1,3 +1,18 @@
+openssl (3.1.1-1) experimental; urgency=medium
+
+  * Import 3.1.1
+    - CVE-2023-0464 (Excessive Resource Usage Verifying X.509 Policy
+      Constraints) (Closes: #1034720).
+    - CVE-2023-0465 (Invalid certificate policies in leaf certificates are
+      silently ignored).
+    - CVE-2023-0466 (Certificate policy check not enabled).
+    - Alternative fix for CVE-2022-4304 (Timing Oracle in RSA Decryption).
+    - CVE-2023-2650 (Possible DoS translating ASN.1 object identifiers).
+    - CVE-2023-1255 (Input buffer over-read in AES-XTS implementation on 64 bit ARM).
+    - Add new symbol.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 30 May 2023 19:46:00 +0200
+
 openssl (3.1.0-1) experimental; urgency=medium
 
   * Import 3.1.0
