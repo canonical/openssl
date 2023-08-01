@@ -11,7 +11,7 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  1 file changed, 4 insertions(+), 4 deletions(-)
 
 diff --git a/apps/openssl.cnf b/apps/openssl.cnf
-index 1933f9ebe827..15f3dd019cdb 100644
+index bd25e0c62281..c5ed18e88c08 100644
 --- a/apps/openssl.cnf
 +++ b/apps/openssl.cnf
 @@ -51,11 +51,11 @@ tsa_policy3 = 1.2.3.4.5.7
