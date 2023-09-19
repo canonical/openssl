@@ -1,3 +1,9 @@
+openssl (3.1.3-1) experimental; urgency=medium
+
+  * Import 3.1.3
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 19 Sep 2023 18:57:49 +0200
+
 openssl (3.1.2-1) experimental; urgency=medium
 
   * Import 3.1.2
