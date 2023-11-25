@@ -1,3 +1,13 @@
+openssl (3.1.4-2) unstable; urgency=medium
+
+  * Invoke clean up from the openssl binary as a temporary workaround to avoid
+    a crash in libp11/SoftHSM engine (Closes: #1054546).
+  * CVE-2023-5678 (Excessive time spent in DH check / generation with large Q
+    parameter value) (Closes: #1055473).
+  * Upload to unstable.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 25 Nov 2023 21:35:59 +0100
+
 openssl (3.1.4-1) experimental; urgency=medium
 
   * Import 3.1.4
