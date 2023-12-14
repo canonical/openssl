@@ -1,3 +1,10 @@
+openssl (3.2.0-2) experimental; urgency=medium
+
+  * Use generic target for riscv64.
+  * Update to latest openssl-3.2 branch.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Thu, 14 Dec 2023 21:13:53 +0100
+
 openssl (3.2.0-1) experimental; urgency=medium
 
   * Import 3.2.0
