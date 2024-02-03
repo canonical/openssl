@@ -1,3 +1,14 @@
+openssl (3.2.1-1) experimental; urgency=medium
+
+  * Import 3.2.1
+   - CVE-2024-0727 (PKCS12 Decoding crashes). (Closes: #1061582).
+   - CVE-2023-6237 (Excessive time spent checking invalid RSA public keys)
+     (Closes: #1060858).
+   - CVE-2023-6129 (POLY1305 MAC implementation corrupts vector registers on
+     PowerPC) (Closes: #1060347).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 03 Feb 2024 17:23:00 +0100
+
 openssl (3.2.0-2) experimental; urgency=medium
 
   * Use generic target for riscv64.
