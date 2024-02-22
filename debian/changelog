@@ -1,3 +1,10 @@
+openssl (3.2.1-2) experimental; urgency=medium
+
+  * Disable brotli and enable zlib for certificate compression.
+  * Update to latest openssl-3.2 branch.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Thu, 22 Feb 2024 21:41:18 +0100
+
 openssl (3.2.1-1.1~exp1) experimental; urgency=medium
 
   * Non-maintainer upload.
