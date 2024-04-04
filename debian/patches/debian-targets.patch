@@ -15,7 +15,7 @@ index 000000000000..177c184a912e
 @@ -0,0 +1,160 @@
 +my %targets = (
 +	"debian" => {
-+		cflags => add("-Wa,--noexecstack -Wall -fzero-call-used-regs=used-gpr -DOPENSSL_TLS_SECURITY_LEVEL=2"),
++		cflags => add("-Wa,--noexecstack -Wall -fzero-call-used-regs=used-gpr"),
 +	},
 +	"debian-alpha" => {
 +		inherit_from => [ "linux-alpha-gcc", "debian" ],
