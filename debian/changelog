@@ -1,3 +1,11 @@
+openssl (3.3.0-1) experimental; urgency=medium
+
+  * Import 3.3.0.
+    - CVE-2024-2511 (Unbounded memory growth with session handling in TLSv1.3)
+      (Closes: #1068658).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Thu, 11 Apr 2024 21:49:45 +0200
+
 openssl (3.3.0~beta1-1) experimental; urgency=medium
 
   * Import 3.3.0-beta1.
