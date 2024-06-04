@@ -1,3 +1,13 @@
+openssl (3.3.1-1) experimental; urgency=medium
+
+  * Import 3.3.1.
+    - CVE-2024-4603 (Excessive time spent checking DSA keys and parameters)
+      (Closes: #1071972).
+    - CVE-2024-4741 (Use After Free with SSL_free_buffers)
+      (Closes: #1072113).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 04 Jun 2024 18:37:30 +0200
+
 openssl (3.3.0-1) experimental; urgency=medium
 
   * Import 3.3.0.
