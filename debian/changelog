@@ -1,3 +1,11 @@
+openssl (3.3.1-2) unstable; urgency=medium
+
+  * Upload to unstable.
+  * Add support for hurd-amd64, patch by Samuel Thibault (Closes: #1076324).
+  * Use the static archive from the shared build.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 03 Aug 2024 16:17:50 +0200
+
 openssl (3.3.1-1) experimental; urgency=medium
 
   * Import 3.3.1.
