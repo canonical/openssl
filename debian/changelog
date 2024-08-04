@@ -1,3 +1,13 @@
+openssl (3.3.1-5) experimental; urgency=medium
+
+  * Split the legacy provider into its own package (Closes: #965041).
+  * Add the FIPS provider (Closes: #1050210).
+  * Reintroduce the provider section back in the default openssl.cnf. This is
+    was to keep compatibility with the openssl 1.1 series. Adding makes it
+    easier to add/ enable provides such as fips.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 04 Aug 2024 23:22:06 +0200
+
 openssl (3.3.1-2) unstable; urgency=medium
 
   * Upload to unstable.
