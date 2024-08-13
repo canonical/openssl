@@ -41,7 +41,7 @@ else
 	TESTSUITE_FLAGS =
 endif
 
-ifeq ($(DEB_HOST_ARCH_CPU), amd64)
+ifneq ($(filter amd64 arm64 ppc64el riscv64,$(DEB_HOST_ARCH_CPU)),)
 	CONFARGS += enable-ec_nistp_64_gcc_128
 endif
 
@@ -132,7 +132,6 @@ endif
 	mkdir -p debian/tmp/usr/include/$(DEB_HOST_MULTIARCH)/openssl
 	mv debian/tmp/usr/include/openssl/opensslconf.h debian/tmp/usr/include/$(DEB_HOST_MULTIARCH)/openssl/
 	mv debian/tmp/usr/include/openssl/configuration.h debian/tmp/usr/include/$(DEB_HOST_MULTIARCH)/openssl/
-	mv debian/tmp/usr/include/openssl/fipskey.h debian/tmp/usr/include/$(DEB_HOST_MULTIARCH)/openssl/
 
 override_dh_installchangelogs:
 	dh_installchangelogs CHANGES.md
