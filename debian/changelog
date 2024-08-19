@@ -1,3 +1,10 @@
+openssl (3.3.1-7) unstable; urgency=medium
+
+  * Make linssl3t64 depend on openssl-provider-legacy (See further development
+    in #965041).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 19 Aug 2024 23:38:33 +0200
+
 openssl (3.3.1-6) unstable; urgency=medium
 
   [ Sebastian Andrzej Siewior ]
