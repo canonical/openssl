@@ -1,6 +1,15 @@
+openssl (3.3.2-1) unstable; urgency=medium
+
+  * Import 3.3.2.
+    - CVE-2024-6119 (Possible denial of service in X.509 name checks).
+    - CVE-2024-5535 (SSL_select_next_proto buffer overread)
+      (Closes: #1074487).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 03 Sep 2024 21:43:24 +0200
+
 openssl (3.3.1-7) unstable; urgency=medium
 
-  * Make linssl3t64 depend on openssl-provider-legacy (See further development
+  * Make libssl3t64 depend on openssl-provider-legacy (See further development
     in #965041).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 19 Aug 2024 23:38:33 +0200
@@ -11,7 +20,7 @@ openssl (3.3.1-6) unstable; urgency=medium
   * Enable ec_nistp_64_gcc_128 on arm64, ppc64el, riscv64. Initially suggested
     by Joel Stanley.
   * Add a "prefix" for pkg-config and cmake exporter
-    (Closes: #1078413, #1078020).
+    (Closes: #1078509, #1078020).
   * Add Breaks/ Replaces to the legacy provider also against libssl3
     (Closes: #1078551).
   * Upload to unstable.
