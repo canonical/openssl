@@ -1,3 +1,12 @@
+openssl (3.4.0~~beta1-2) experimental; urgency=medium
+
+  * Add a patch to avoid using other memory allocations if custom malloc is
+    provided.
+  * Add a patch to check length in the SPARC assembly implementation of
+    AES-CBC.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 13 Oct 2024 22:07:10 +0200
+
 openssl (3.4.0~~beta1-1) experimental; urgency=medium
 
   * Import 3.4.0-beta1
