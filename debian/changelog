@@ -1,3 +1,9 @@
+openssl (3.4.0-1) experimental; urgency=medium
+
+  * Import 3.4.0
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Wed, 23 Oct 2024 21:18:43 +0200
+
 openssl (3.4.0~~beta1-2) experimental; urgency=medium
 
   * Add a patch to avoid using other memory allocations if custom malloc is
