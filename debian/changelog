@@ -1,6 +1,15 @@
+openssl (3.4.0-2) unstable; urgency=medium
+
+  * Disable padlockeng on non-x86 architectures.
+  * Upload to unstable.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 06 Jan 2025 19:01:42 +0100
+
 openssl (3.4.0-1) experimental; urgency=medium
 
   * Import 3.4.0
+  - CVE-2024-9143 (Low-level invalid GF(2^m) parameters lead to OOB memory
+    access) (Closes: #1085378).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Wed, 23 Oct 2024 21:18:43 +0200
 
