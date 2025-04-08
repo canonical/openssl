@@ -1,3 +1,10 @@
+openssl (3.5.0-1) unstable; urgency=medium
+
+  * Import 3.5.0
+  * Upload to unstable.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 08 Apr 2025 21:15:30 +0200
+
 openssl (3.5.0~~beta1-1) experimental; urgency=medium
 
   * Import 3.5.0-beta1.
