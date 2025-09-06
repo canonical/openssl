@@ -1,3 +1,9 @@
+openssl (3.6.0~~alpha1-1) experimental; urgency=medium
+
+  * Import 3.6.0-alpha1
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 06 Sep 2025 20:21:28 +0200
+
 openssl (3.5.2-1) unstable; urgency=medium
 
   * Import 3.5.2

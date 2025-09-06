@@ -7,7 +7,7 @@ Subject: man-section
  1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/Configurations/unix-Makefile.tmpl b/Configurations/unix-Makefile.tmpl
-index a6f666957ec0..46fe9d6f2dd6 100644
+index 98c11f7a0f65..5b2beeef9d94 100644
 --- a/Configurations/unix-Makefile.tmpl
 +++ b/Configurations/unix-Makefile.tmpl
 @@ -347,7 +347,8 @@ HTMLDIR=$(DOCDIR)/html
@@ -20,7 +20,7 @@ index a6f666957ec0..46fe9d6f2dd6 100644
  HTMLSUFFIX=html
  
  # For "optional" echo messages, to get "real" silence
-@@ -1564,7 +1565,7 @@ EOF
+@@ -1574,7 +1575,7 @@ EOF
            my $pod = $gen0;
            return <<"EOF";
  $args{src}: $pod
