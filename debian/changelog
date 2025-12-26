@@ -1,3 +1,9 @@
+openssl (3.6.0-2) experimental; urgency=medium
+
+  * Apply fix for upstream issue #28902
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Fri, 26 Dec 2025 17:01:03 +0100
+
 openssl (3.6.0-1) experimental; urgency=medium
 
   * Import 3.6.0
