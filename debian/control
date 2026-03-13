@@ -4,7 +4,7 @@ Section: utils
 Priority: optional
 Maintainer: Debian OpenSSL Team <pkg-openssl-devel@alioth-lists.debian.net>
 Uploaders: Christoph Martin <christoph.martin@uni-mainz.de>, Kurt Roeckx <kurt@roeckx.be>, Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
-Standards-Version: 4.7.2
+Standards-Version: 4.7.3
 Vcs-Browser: https://salsa.debian.org/debian/openssl
 Vcs-Git: https://salsa.debian.org/debian/openssl.git
 Homepage: https://openssl-library.org
@@ -60,13 +60,10 @@ Description: Secure Sockets Layer toolkit - cryptographic utility
  laboratory.
  For details see OSSL_PROVIDER-fips and fips_module man page.
 
-Package: libssl3t64
-Provides: ${t64:Provides}
-Replaces: libssl3
+Package: libssl4
 Section: libs
 Architecture: any
 Multi-Arch: same
-Breaks: libssl3 (<< ${source:Version})
 Pre-Depends: ${misc:Pre-Depends}
 Depends: ${shlibs:Depends}, ${misc:Depends}, openssl-provider-legacy
 Description: Secure Sockets Layer toolkit - shared libraries
@@ -76,7 +73,7 @@ Description: Secure Sockets Layer toolkit - shared libraries
  .
  It provides the libssl and libcrypto shared libraries.
 
-Package: libcrypto3-udeb
+Package: libcrypto4-udeb
 Package-Type: udeb
 Build-Profiles: <!noudeb>
 Section: debian-installer
@@ -90,7 +87,7 @@ Description: Secure Sockets Layer toolkit - libcrypto udeb
  It contains a version of the libcrypto shared library for use with the
  Debian Installer. Do not install it on a normal system.
 
-Package: libssl3-udeb
+Package: libssl4-udeb
 Package-Type: udeb
 Build-Profiles: <!noudeb>
 Section: debian-installer
@@ -106,7 +103,7 @@ Section: libdevel
 Architecture: any
 Multi-Arch: same
 Suggests: libssl-doc
-Depends: libssl3t64 (= ${binary:Version}), ${misc:Depends}
+Depends: libssl4 (= ${binary:Version}), ${misc:Depends}
 Description: Secure Sockets Layer toolkit - development files
  This package is part of the OpenSSL project's implementation of the SSL
  and TLS cryptographic protocols for secure communication over the

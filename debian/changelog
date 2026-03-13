@@ -1,3 +1,10 @@
+openssl (4.0.0~alpha1-1) experimental; urgency=medium
+
+  * Import 4.0.0-alpha1 (Closes: #1126531).
+  * Update Standards-Version.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Fri, 13 Mar 2026 18:16:34 +0100
+
 openssl (3.6.1-2) unstable; urgency=medium
 
   * Upload to unstable
