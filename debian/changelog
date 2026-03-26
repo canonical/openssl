@@ -1,3 +1,10 @@
+openssl (4.0.0~beta1-1) experimental; urgency=medium
+
+  * Import 4.0.0-beta1
+  * Add musl targets (Closes: #1131164).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Thu, 26 Mar 2026 22:34:26 +0100
+
 openssl (4.0.0~alpha1-1) experimental; urgency=medium
 
   * Import 4.0.0-alpha1 (Closes: #1126531).
