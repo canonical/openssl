@@ -23,10 +23,10 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/Configurations/10-main.conf b/Configurations/10-main.conf
-index a038c3cb914c..7c27698ce5d3 100644
+index 76cbf0ffa0c1..a8e860148004 100644
 --- a/Configurations/10-main.conf
 +++ b/Configurations/10-main.conf
-@@ -693,6 +693,7 @@ my %targets = (
+@@ -694,6 +694,7 @@ my %targets = (
          shared_target    => "linux-shared",
          shared_cflag     => "-fPIC",
          shared_ldflag    => sub { $disabled{pinshared} ? () : "-Wl,-znodelete" },
