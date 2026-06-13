@@ -23,7 +23,7 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/Configurations/10-main.conf b/Configurations/10-main.conf
-index 76cbf0ffa0c1..a8e860148004 100644
+index 528c8298aa7a..5182eb5c7c92 100644
 --- a/Configurations/10-main.conf
 +++ b/Configurations/10-main.conf
 @@ -694,6 +694,7 @@ my %targets = (
@@ -35,10 +35,10 @@ index 76cbf0ffa0c1..a8e860148004 100644
      "linux-latomic" => {
          inherit_from     => [ "linux-generic32" ],
 diff --git a/Configure b/Configure
-index e87c9ea47130..877120313aef 100755
+index c05a30bcb954..49cdbf377b40 100755
 --- a/Configure
 +++ b/Configure
-@@ -1823,7 +1823,7 @@ $config{CFLAGS} = [ map { $_ eq '--ossl-strict-warnings'
+@@ -1829,7 +1829,7 @@ $config{CFLAGS} = [ map { $_ eq '--ossl-strict-warnings'
  unless ($disabled{ktls}) {
      $config{ktls}="";
      my $cc = $config{CROSS_COMPILE}.$config{CC};
