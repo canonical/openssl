@@ -1,0 +1,4 @@
+cache-dir = "not-exist/"
+
+[revocation]
+fetch-url = ""

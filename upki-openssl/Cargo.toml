@@ -1,0 +1,28 @@
+[package]
+name = "upki-openssl"
+version = "1.0.0-beta.1"
+license.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+repository.workspace = true
+
+[dependencies]
+openssl-sys = { workspace = true }
+rustls-pki-types.workspace = true
+upki = { version = "=1.0.0-beta.1", path = "../upki", features = ["capi"] }
+
+[dev-dependencies]
+cbindgen.workspace = true
+similar-asserts.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+capi = []
+
+[package.metadata.capi.header]
+generation = false
+
+[package.metadata.capi.install.include]
+asset = [{ from = "upki-openssl.h" }]

@@ -1,0 +1,3 @@
+target/
+revoke-test/tmp/
+*.pending-snap

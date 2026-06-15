@@ -1,0 +1,49 @@
+[package]
+name = "upki"
+version = "1.0.0-beta.1"
+rust-version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+readme = "README.md"
+description = "Platform-independent browser-grade certificate infrastructure"
+
+[dependencies]
+aws-lc-rs.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clubcard-crlite.workspace = true
+directories.workspace = true
+hex.workspace = true
+reqwest.workspace = true
+rustls-pki-types.workspace = true
+rustls-webpki.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+cbindgen.workspace = true
+insta.workspace = true
+insta-cmd.workspace = true
+rand.workspace = true
+regex.workspace = true
+similar-asserts.workspace = true
+tempfile.workspace = true
+tiny_http.workspace = true
+
+[features]
+default = []
+capi = []
+
+[lints]
+workspace = true
+
+[package.metadata.capi.header]
+generation = false
+
+[package.metadata.capi.install.include]
+asset = [{ from = "upki.h" }]

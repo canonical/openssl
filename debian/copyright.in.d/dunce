@@ -1,0 +1,34 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Source: https://gitlab.com/kornelski/dunce
+
+Files: rust-vendor/dunce/*
+Copyright: Kornel <kornel@geekhood.net> (public domain dedication; see LICENSE)
+License: CC0-1.0 or MIT-0 or Apache-2
+Comment: Cargo.toml declares CC0-1.0 OR MIT-0 OR Apache-2.0. The crate ships
+ only the CC0-1.0 text; MIT-0 and Apache-2.0 texts are not bundled. No
+ copyright notice appears in the source files (CC0 is a public-domain
+ dedication). The author is taken from Cargo.toml.
+
+License: CC0-1.0
+ On Debian systems, the full text of the CC0 1.0 Universal
+ can be found in the file `/usr/share/common-licenses/CC0-1.0'.
+
+License: MIT-0
+ Permission is hereby granted, free of charge, to any person obtaining a
+ copy of this software and associated documentation files (the "Software"),
+ to deal in the Software without restriction, including without limitation
+ the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ and/or sell copies of the Software, and to permit persons to whom the
+ Software is furnished to do so.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+ THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ DEALINGS IN THE SOFTWARE.
+
+License: Apache-2
+ On Debian systems, the full text of the Apache License Version 2.0
+ can be found in the file `/usr/share/common-licenses/Apache-2.0'.
