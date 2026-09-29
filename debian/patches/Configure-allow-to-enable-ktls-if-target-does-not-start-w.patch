@@ -23,7 +23,7 @@ Signed-off-by: Sebastian Andrzej Siewior <sebastian@breakpoint.cc>
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/Configurations/10-main.conf b/Configurations/10-main.conf
-index 528c8298aa7a..5182eb5c7c92 100644
+index 90b88eea681b..0ad7dc4e7f97 100644
 --- a/Configurations/10-main.conf
 +++ b/Configurations/10-main.conf
 @@ -694,6 +694,7 @@ my %targets = (
