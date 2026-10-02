@@ -1,3 +1,29 @@
+openssl (4.0.3-1ubuntu1) stonking; urgency=medium
+
+  * Merge with Debian experimental (LP: #2167826). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible
+      (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP #2087955)
+    - Match last filename for output in ecp_nistp521-ppc64.pl (LP #2137464)
+    - Enable CPU jitter fluctuations
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+      - Detect FIPS jitterentropy mode and load jitterentropy enabled FIPS
+        provider
+      - Fallback to default provider when FIPS provider is missing.
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Fri, 02 Oct 2026 12:25:40 +0200
+
 openssl (4.0.3-1) experimental; urgency=medium
 
   * Import 4.0.3
@@ -51,6 +77,59 @@ openssl (4.0.2-1) experimental; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 25 Aug 2026 21:19:42 +0200
 
+openssl (4.0.1-1ubuntu4) stonking; urgency=medium
+
+  * d/p/default-configuration-read-dropins-and-crypto-config.patch:
+    partially restore patch, needed by src:crypto-policies
+    (LP: #2163146)
+
+ -- Andreas Hasenack <andreas.hasenack@canonical.com>  Wed, 12 Aug 2026 15:20:38 -0300
+
+openssl (4.0.1-1ubuntu3) stonking; urgency=medium
+
+  * Revert "Add Depends on libjitterentropy3-dev, zlib1g-dev, and libzstd-dev.
+    (LP: #2158026)
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Mon, 10 Aug 2026 11:49:51 +0200
+
+openssl (4.0.1-1ubuntu2) stonking; urgency=medium
+
+  * Add Depends on libjitterentropy3-dev, zlib1g-dev, and libzstd-dev.
+    libcrypto.pc declares these as static private dependencies
+    (Libs.private) but libssl-dev did not pull them in, breaking static
+    linking against libcrypto. (LP: #2158026)
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Mon, 03 Aug 2026 16:49:15 +0200
+
+openssl (4.0.1-1ubuntu1) stonking; urgency=medium
+
+  [ Ravi Kant Sharma ]
+  * Merge with Debian experimental (LP: #2160606). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible
+      (LP #2058017)
+    - Don't enable or package anything FIPS (LP #2087955)
+    - Match last filename for output in ecp_nistp521-ppc64.pl (LP #2137464)
+    - Enable CPU jitter fluctuations
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+      - Detect FIPS jitterentropy mode and load jitterentropy enabled FIPS
+        provider
+      - Fallback to default provider when FIPS provider is missing.
+  * Dropped patches, not required anymore in Ubuntu
+    - d/p/default-configuration-read-dropins-and-crypto-config.patch
+
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Tue, 14 Jul 2026 12:53:05 +0200
+
 openssl (4.0.1-1) experimental; urgency=medium
 
   * Import 4.0.1
@@ -86,6 +165,52 @@ openssl (4.0.1-1) experimental; urgency=medium
    - CVE-2026-45447 ("Heap Use-After-Free in OpenSSL PKCS7_verify()")
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 13 Jun 2026 20:01:42 +0200
+
+openssl (4.0.0-1ubuntu1) stonking; urgency=medium
+
+  [ Eric Berry ]
+  * OpenSSL crashes in resolute when userspace entropy
+    is enabled but fips provider is not installed (LP: #2147669)
+
+  [ Ravi Kant Sharma ]
+  * Merge with Debian experimental (LP: #2153135). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible
+      (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP #2087955)
+    - Match last filename for output in ecp_nistp521-ppc64.pl (LP #2137464)
+    - Enable CPU jitter fluctuations
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+      - Detect FIPS jitterentropy mode and load jitterentropy enabled FIPS
+        provider
+      - Fallback to default provider when FIPS provider is missing.
+  * Refreshed patches
+    - fips/apps-speed-Omit-unavailable-algorithms-in-FIPS-mode.patch
+    - fips/crypto-Add-kernel-FIPS-mode-detection.patch
+    - fips/crypto-add-userspace-fips-mode-detection.patch
+    - fips/crypto-Automatically-use-the-FIPS-provider-when-the-kerne.patch
+  * Dropped patches, merged upstream
+    - CVE-2026-2673.patch
+    - CVE-2026-28387.patch
+    - CVE-2026-28388-1.patch
+    - CVE-2026-28388-2.patch
+    - CVE-2026-28389.patch
+    - CVE-2026-28390.patch
+    - CVE-2026-31789.patch
+    - CVE-2026-31790-1.patch
+    - CVE-2026-31790-2.patch
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Wed, 20 May 2026 12:14:25 +0200
 
 openssl (4.0.0-1) experimental; urgency=medium
 
@@ -179,6 +304,188 @@ openssl (3.6.0~~alpha1-1) experimental; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 06 Sep 2025 20:21:28 +0200
 
+openssl (3.5.5-1ubuntu3) resolute; urgency=medium
+
+  * SECURITY UPDATE: OpenSSL TLS 1.3 server may choose unexpected key
+    agreement group
+    - debian/patches/CVE-2026-2673.patch: fix group tuple handling in
+      DEFAULT expansion in doc/man3/SSL_CTX_set1_curves.pod,
+      ssl/t1_lib.c, test/tls13groupselection_test.c.
+    - CVE-2026-2673
+  * SECURITY UPDATE: NULL pointer dereference when processing an OCSP
+    response
+    - debian/patches/CVE-2026-28387.patch: dane_match_cert() should
+      X509_free() on ->mcert instead of OPENSSL_free() in
+      crypto/x509/x509_vfy.c.
+    - CVE-2026-28387
+  * SECURITY UPDATE: NULL Pointer Dereference When Processing a Delta CRL
+    - debian/patches/CVE-2026-28388-1.patch: fix NULL Dereference When
+      Delta CRL Lacks CRL Number Extension in crypto/x509/x509_vfy.c.
+    - debian/patches/CVE-2026-28388-2.patch: Added test in test/*.
+    - CVE-2026-28388
+  * SECURITY UPDATE: Possible NULL dereference when processing CMS
+    KeyAgreeRecipientInfo
+    - debian/patches/CVE-2026-28389.patch: Fix NULL deref in
+      [ec]dh_cms_set_shared_info in crypto/cms/cms_dh.c,
+      crypto/cms/cms_ec.c.
+    - CVE-2026-28389
+  * SECURITY UPDATE: Possible NULL Dereference When Processing CMS
+    KeyTransportRecipientInfo
+    - debian/patches/CVE-2026-28390.patch: Fix NULL deref in
+      rsa_cms_decrypt in crypto/cms/cms_rsa.c.
+    - CVE-2026-28390
+  * SECURITY UPDATE: Heap buffer overflow in hexadecimal conversion
+    - debian/patches/CVE-2026-31789.patch: avoid possible buffer overflow
+      in buf2hex conversion in crypto/o_str.c.
+    - CVE-2026-31789
+  * SECURITY UPDATE: Incorrect failure handling in RSA KEM RSASVE
+    encapsulation
+    - debian/patches/CVE-2026-31790-1.patch: validate RSA_public_encrypt()
+      result in RSASVE in providers/implementations/kem/rsa_kem.c.
+    - debian/patches/CVE-2026-31790-2.patch: test RSA_public_encrypt()
+      result in RSASVE in test/evp_extra_test.c.
+    - CVE-2026-31790
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Tue, 07 Apr 2026 08:05:56 -0400
+
+openssl (3.5.5-1ubuntu2) resolute; urgency=medium
+
+  [ Eric Berry ]
+  * Rename crypto-Add-jitterentropy-fips-mode-detection.patch to
+       crypto-add-userspace-fips-mode-detection.patch (LP: #2143932)
+
+  [ Joao Gomes ]
+  * Fallback to default provider when in FIPS mode and FIPS provider fails to
+    load. (LP: #2141933)
+    - d/p/fips/crypto-Fallback-to-default-provider-when-FIPS-provider.patch
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Mon, 16 Mar 2026 17:56:16 +0100
+
+openssl (3.5.5-1ubuntu1) resolute; urgency=medium
+
+  [ Eric Berry ]
+  * Enable CPU jitter fluctuations
+  * Detect FIPS jitterentropy mode and load jitterentropy enabled FIPS
+    provider (LP: #2141941)
+
+  [ Ravi Kant Sharma ]
+  * Merge with Debian unstable (LP: #2141708). Remaining changes:
+    - d/p/regex_match_ecp_nistp521-ppc64.patch
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible
+      (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP #2087955)
+    - Match last filename for output in ecp_nistp521-ppc64.pl (LP #2137464)
+    - Enable CPU jitter fluctuations
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+      - Detect FIPS jitterentropy mode and load jitterentropy enabled FIPS
+        provider
+  * Refreshed patches
+    - fips/test-Ensure-encoding-runs-with-the-correct-context-during.patch
+    - fips/two-defines-for-fips-in-libssl-dev-headers.patch
+    - fips/crypto-Automatically-use-the-FIPS-provider-when-the-kerne.patch
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Sun, 15 Feb 2026 14:56:21 +0100
+
+openssl (3.5.4-1ubuntu1) resolute; urgency=medium
+
+  * Match last filename for output in ecp_nistp521-ppc64.pl (LP: #2137464)
+    - d/p/regex_match_ecp_nistp521-ppc64.patch
+  * Drop patches, merged upstream
+    - d/p/CVE-2025-9230.patch
+    - d/p/CVE-2025-9231-1.patch
+    - d/p/CVE-2025-9231-2.patch
+    - d/p/CVE-2025-9232.patch
+  * Merge with Debian unstable (LP: #2133492). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP #2087955)
+    - Match last filename for output in ecp_nistp521-ppc64.pl (LP #2137464)
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Thu, 08 Jan 2026 15:53:39 +0100
+
+openssl (3.5.3-1ubuntu2) questing; urgency=medium
+
+  * SECURITY UPDATE: Out-of-bounds read & write in RFC 3211 KEK Unwrap
+    - debian/patches/CVE-2025-9230.patch: fix incorrect check of unwrapped
+      key size in crypto/cms/cms_pwri.c.
+    - CVE-2025-9230
+  * SECURITY UPDATE: Timing side-channel in SM2 algorithm on 64 bit ARM
+    - debian/patches/CVE-2025-9231-1.patch: use constant time modular
+      inversion in crypto/ec/ecp_sm2p256.c.
+    - debian/patches/CVE-2025-9231-2.patch: remove unused code in
+      crypto/ec/ecp_sm2p256.c.
+    - CVE-2025-9231
+  * SECURITY UPDATE: Out-of-bounds read in HTTP client no_proxy handling
+    - debian/patches/CVE-2025-9232.patch: add missing terminating NUL byte
+      in crypto/http/http_lib.c.
+    - CVE-2025-9232
+
+ -- Hlib Korzhynskyy <hlib.korzhynskyy@canonical.com>  Tue, 30 Sep 2025 16:17:50 -0230
+
+openssl (3.5.3-1ubuntu1) questing; urgency=medium
+
+  * Merge with Debian unstable (LP: #2125443). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP #2087955)
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Mon, 22 Sep 2025 22:35:44 +0200
+
+openssl (3.5.2-1ubuntu1) questing; urgency=medium
+
+   * Merge with Debian unstable (LP: #2121799). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP #2087955)
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+  * Patches refresh
+    - d/p/fips/two-defines-for-fips-in-libssl-dev-headers.patch
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Mon, 01 Sep 2025 15:47:30 +0200
+
 openssl (3.5.2-1) unstable; urgency=medium
 
   * Import 3.5.2
@@ -190,6 +497,32 @@ openssl (3.5.1-1) unstable; urgency=medium
   * Import 3.5.1
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 12 Jul 2025 18:49:06 +0200
+
+openssl (3.5.0-2ubuntu1) questing; urgency=medium
+
+   * Merge with Debian unstable (LP: #2112457). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP #2087955)
+    - fips patches (debian/patches/fips):
+      - crypto: Add kernel FIPS mode detection
+      - crypto: Automatically use the FIPS provider...
+      - apps/speed: Omit unavailable algorithms in FIPS mode
+      - apps: pass -propquery arg to the libctx DRBG fetches
+      - test: Ensure encoding runs with the correct context...
+      - Add Ubuntu-specific defines to help FIPS certification (LP #2073991)
+        + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+        + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+  * Patches refresh
+    - d/p/fips/crypto-Automatically-use-the-FIPS-provider-when-the-kerne.patch
+    - d/p/fips/two-defines-for-fips-in-libssl-dev-headers.patch
+  * Dropped patch, merged upstream (LP #2096810)
+    - s390x-Add-hardware-acceleration-for-full-AES-XTS.patch
+  * Drop all post-3.4.1 upstream patches
+
+ -- Ravi Kant Sharma <ravi.kant.sharma@canonical.com>  Wed, 04 Jun 2025 12:46:00 +0200
 
 openssl (3.5.0-2) unstable; urgency=medium
 
@@ -219,6 +552,43 @@ openssl (3.5.0~~alpha1-1) experimental; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Wed, 12 Mar 2025 22:08:55 +0100
 
+openssl (3.4.1-1ubuntu3) plucky; urgency=medium
+
+  * Cherry-pick additional 3.4 fixes up to April 2:
+    - post-3.4.1/*: refresh and add new upstream patches from git
+
+ -- Julian Andres Klode <juliank@ubuntu.com>  Thu, 03 Apr 2025 10:48:37 +0200
+
+openssl (3.4.1-1ubuntu2) plucky; urgency=medium
+
+  * Pull patches between 3.4.1 and 2025/02/17:
+    - post-3.4.1/*: add upstream patches from git
+    - SPARC-assembly-Don-t-file-aes-cbc-on-T4-with-small-sizes.patch:
+      remove as it's included in the upstream patches
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Tue, 18 Mar 2025 10:07:41 +0100
+
+openssl (3.4.1-1ubuntu1) plucky; urgency=medium
+
+  * Merge with Debian unstable. Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible (LP: #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - Don't enable or package anything FIPS (LP: #2087955)
+    - patch: crypto: Add kernel FIPS mode detection
+    - patch: crypto: Automatically use the FIPS provider...
+    - patch: apps/speed: Omit unavailable algorithms in FIPS mode
+    - patch: apps: pass -propquery arg to the libctx DRBG fetches
+    - patch: test: Ensure encoding runs with the correct context...
+    - patch: Add Ubuntu-specific defines to help FIPS certification (LP: #2073991)
+      + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+      + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+  * Remove now-unneeded work-around for m2crypto as discussed in #1091133
+  * patch: add CPACF instruction usage for AES-XTS (LP: #2096810)
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Wed, 12 Feb 2025 10:21:22 +0100
+
 openssl (3.4.1-1) unstable; urgency=medium
 
   * Import 3.4.1
@@ -236,6 +606,39 @@ openssl (3.4.0-2) unstable; urgency=medium
   * Upload to unstable.
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 06 Jan 2025 19:01:42 +0100
+
+openssl (3.4.0-1ubuntu2) plucky; urgency=medium
+
+  * d/p/fips/crypto-Automatically-use-the-FIPS-provider-when-the-kerne.patch:
+    Extend the patch to print the error encounted when a fallback
+    provider fails loading, e.g. due to FIPS auto-loading (LP: #2066990)
+  * d/p/Revert-When-defining-ossl_ssize_t-ssize_t-remember-t.patch:
+    Work-around SWIG using different feature flag defines than GCC and
+    parsing sys/select.h differently. (LP: #2091883)
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Thu, 19 Dec 2024 16:12:42 +0100
+
+openssl (3.4.0-1ubuntu1) plucky; urgency=medium
+
+  * Merge with Debian unstable (LP: #2044795). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible (LP: #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - patch: crypto: Add kernel FIPS mode detection
+    - patch: crypto: Automatically use the FIPS provider...
+    - patch: apps/speed: Omit unavailable algorithms in FIPS mode
+    - patch: apps: pass -propquery arg to the libctx DRBG fetches
+    - patch: test: Ensure encoding runs with the correct context...
+    - patch: Add Ubuntu-specific defines to help FIPS certification (LP: #2073991)
+      + UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+      + UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+    Dropped, merged upstream:
+    - debian/patches/CVE-2024-6119.patch: avoid type errors in EAI-related
+      name check logic in crypto/x509/v3_utl.c, test/*.
+  * Don't enable or package anything FIPS (LP: #2087955)
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Fri, 29 Nov 2024 11:19:56 +0100
 
 openssl (3.4.0-1) experimental; urgency=medium
 
@@ -304,6 +707,37 @@ openssl (3.3.1-5) experimental; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 04 Aug 2024 23:22:06 +0200
 
+openssl (3.3.1-2ubuntu2) oracular; urgency=medium
+
+  * SECURITY UPDATE: Possible denial of service in X.509 name checks
+    - debian/patches/CVE-2024-6119.patch: avoid type errors in EAI-related
+      name check logic in crypto/x509/v3_utl.c, test/*.
+    - CVE-2024-6119
+  * Add Ubuntu-specific defines to help FIPS certification (LP: #2073991)
+    - UBUNTU_OSSL_SELF_TEST_DESC_PCT_DH
+    - UBUNTU_OSSL_PROV_FIPS_PARAM_UNAPPROVED_USAGE
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Wed, 11 Sep 2024 16:09:42 +0200
+
+openssl (3.3.1-2ubuntu1) oracular; urgency=medium
+
+  * Merge with Debian unstable (LP: #2044795). Remaining changes:
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Symlink copyright/changelog.Debian.gz in libssl3* to libssl-dev/openssl
+    - Disable LTO with which the codebase is generally incompatible (LP #2058017)
+    - Default config reads crypto-config and /etc/ssl/openssl.cnf.d dropins
+    - patch: crypto: Add kernel FIPS mode detection
+    - patch: crypto: Automatically use the FIPS provider...
+    - patch: apps/speed: Omit unavailable algorithms in FIPS mode
+    - patch: apps: pass -propquery arg to the libctx DRBG fetches
+    - patch: test: Ensure encoding runs with the correct context...
+    - SECURITY UPDATE: crash or memory disclosure via SSL_select_next_proto
+      - debian/patches/CVE-2024-5535*.patch: validate provided client list in
+        ssl/ssl_lib.c.
+      - CVE-2024-5535
+
+ -- Simon Chopin <schopin@ubuntu.com>  Mon, 12 Aug 2024 13:49:56 +0200
+
 openssl (3.3.1-2) unstable; urgency=medium
 
   * Upload to unstable.
@@ -335,6 +769,76 @@ openssl (3.3.0~beta1-1) experimental; urgency=medium
   * Import 3.3.0-beta1.
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Fri, 05 Apr 2024 23:09:03 +0200
+
+openssl (3.2.2-1ubuntu3) oracular; urgency=medium
+
+  * Added extra commits to previous upload to fix FTBFS in quic tests
+    - debian/patches/CVE-2024-5535-2.patch: more correctly handle a
+      selected_len of 0 when processing NPN in ssl/statem/extensions_clnt.c.
+    - debian/patches/CVE-2024-5535-3.patch: use correctly formatted ALPN
+      data in tserver in ssl/quic/quic_tserver.c.
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Fri, 02 Aug 2024 07:41:40 -0400
+
+openssl (3.2.2-1ubuntu2) oracular; urgency=medium
+
+  * SECURITY UPDATE: crash or memory disclosure via SSL_select_next_proto
+    - debian/patches/CVE-2024-5535.patch: validate provided client list in
+      ssl/ssl_lib.c.
+    - CVE-2024-5535
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Wed, 31 Jul 2024 13:16:18 -0400
+
+openssl (3.2.2-1ubuntu1) oracular; urgency=medium
+
+  * Merge 3.2.2-1 from Debian unstable
+    - Remaining changes:
+      + Symlink changelog.Debian.gz and copyright.gz from libssl-dev and
+        openssl to the ones in libssl3t64
+      + Use perl:native in the autopkgtest for installability on i386.
+      + Disable LTO with which the codebase is generally incompatible
+        (LP: #2058017)
+      + Add fips-mode detection and adjust defaults when running in fips mode
+  * The changelog.gz symlink was broken (LP: #1297025)
+  * The copyright symlink was broken (LP: #2067672)
+  * Default configuration includes two paths:
+    - /var/lib/crypto-config/profiles/current/openssl.conf.d
+    - /etc/ssl/openssl.conf.d
+    First one is to read configuration through the crypto-config framework.
+    Second one is for customization by sysadmin.
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Mon, 01 Jul 2024 17:04:32 +0200
+
+openssl (3.2.1-3ubuntu1) oracular; urgency=medium
+
+  * Merge 3.2.1-3 from Debian unstable (LP: #2067384)
+    - Remaining changes:
+      + Symlink changelog{,.Debian}.gz and copyright.gz from libssl-dev to
+        openssl
+      + Use perl:native in the autopkgtest for installability on i386.
+      + Disable LTO with which the codebase is generally incompatible
+        (LP: #2058017)
+      + Add fips-mode detection and adjust defaults when running in fips mode
+    - Dropped changes:
+      + d/libssl3.postinst: Revert Debian deletion
+        - Skip services restart & reboot notification if needrestart is in-use.
+        - Bump version check to 1.1.1 (bug opened as LP: #1999139)
+        - Use a different priority for libssl1.1/restart-services depending
+          on whether a desktop, or server dist-upgrade is being performed.
+        - Import libraries/restart-without-asking template as used by above.
+      + Add support for building with noudeb build profile which has been
+        integrated
+      + Patches that forbade TLS < 1.2 @SECLEVEL=2 which is now upstream
+        behaviour:
+        - skip_tls1.1_seclevel3_tests.patch
+        - tests-use-seclevel-1.patch
+        - tls1.2-min-seclevel2.patch
+      + Revert the provider removal from the default configuration as there's
+        no point in carrying the delta (will see if Debian drops the patch)
+      + d/p/intel/*: was a backport from upstream changes
+      + d/p/CVE-*: was a backport from upstream changes
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Tue, 28 May 2024 14:30:44 +0200
 
 openssl (3.2.1-3) unstable; urgency=medium
 
@@ -439,6 +943,262 @@ openssl (3.1.0-1) experimental; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 06 May 2023 12:11:09 +0200
 
+openssl (3.0.13-0ubuntu4) oracular; urgency=medium
+
+  * SECURITY UPDATE: Implicit rejection for RSA PKCS#1 (LP: #2054090)
+    - debian/patches/openssl-pkcs1-implicit-rejection.patch:
+      Return deterministic random output instead of an error in case
+      there is a padding error in crypto/cms/cms_env.c,
+      crypto/evp/ctrl_params_translate.c, crypto/pkcs7/pk7_doit.c,
+      crypto/rsa/rsa_ossl.c, crypto/rsa/rsa_pk1.c,
+      crypto/rsa/rsa_pmeth.c, doc/man1/openssl-pkeyutl.pod.in,
+      doc/man1/openssl-rsautl.pod.in, doc/man3/EVP_PKEY_CTX_ctrl.pod,
+      doc/man3/EVP_PKEY_decrypt.pod,
+      doc/man3/RSA_padding_add_PKCS1_type_1.pod,
+      doc/man3/RSA_public_encrypt.pod, doc/man7/provider-asym_cipher.pod,
+      include/crypto/rsa.h, include/openssl/core_names.h,
+      include/openssl/rsa.h,
+      providers/implementations/asymciphers/rsa_enc.c and
+      test/recipes/30-test_evp_data/evppkey_rsa_common.txt.
+
+ -- David Fernandez Gonzalez <david.fernandezgonzalez@canonical.com>  Wed, 15 May 2024 09:54:00 +0200
+
+openssl (3.0.13-0ubuntu3) noble; urgency=medium
+
+  * No-change rebuild for CVE-2024-3094
+
+ -- Steve Langasek <steve.langasek@ubuntu.com>  Sun, 31 Mar 2024 06:42:03 +0000
+
+openssl (3.0.13-0ubuntu2) noble; urgency=medium
+
+  [ Tobias Heider ]
+  * Add fips-mode detection and adjust defaults when running in fips mode
+    (LP: #2056593):
+    - d/p/fips/crypto-Add-kernel-FIPS-mode-detection.patch:
+      Detect if kernel fips mode is enabled
+    - d/p/fips/crypto-Automatically-use-the-FIPS-provider-when-the-kerne.patch:
+      Load FIPS provider if running in FIPS mode
+    - d/p/fips/apps-speed-Omit-unavailable-algorithms-in-FIPS-mode.patch:
+      Limit openssl-speed to FIPS compliant algorithms when running in FIPS mode
+    - d/p/fips/apps-pass-propquery-arg-to-the-libctx-DRBG-fetches.patch
+      Make sure DRBG respects query properties
+    - d/p/fips/test-Ensure-encoding-runs-with-the-correct-context-during.patch:
+      Make sure encoding runs with correct library context and provider
+
+  [ Adrien Nader ]
+  * Re-enable intel/0002-AES-GCM-enabled-with-AVX512-vAES-and-vPCLMULQDQ.patch
+    (LP: #2030784)
+    Thanks Bun K Tan and Dan Zimmerman
+  * Disable LTO with which the codebase is generally incompatible (LP: #2058017)
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Fri, 15 Mar 2024 09:46:33 +0100
+
+openssl (3.0.13-0ubuntu1) noble; urgency=medium
+
+  * Import 3.0.13
+    - Drop security patches :
+      + CVE-2023-5363-1.patch
+      + CVE-2023-5363-2.patch
+      + CVE-2023-5678.patch
+      + CVE-2023-6129.patch
+      + CVE-2023-6237.patch
+      + CVE-2024-0727.patch
+    - Skip intel/0002-AES-GCM-enabled-with-AVX512-vAES-and-vPCLMULQDQ.patch
+      as it causes testsuite failures.
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Fri, 08 Mar 2024 10:47:35 +0100
+
+openssl (3.0.10-1ubuntu5) noble; urgency=medium
+
+  * Rename libraries for 64-bit time_t transition.  Closes: #1064264
+
+ -- Steve Langasek <steve.langasek@ubuntu.com>  Sun, 03 Mar 2024 20:47:45 -0800
+
+openssl (3.0.10-1ubuntu4) noble; urgency=medium
+
+  * SECURITY UPDATE: Excessive time spent in DH check / generation with
+    large Q parameter value
+    - debian/patches/CVE-2023-5678.patch: make DH_check_pub_key() and
+      DH_generate_key() safer yet in crypto/dh/dh_check.c,
+      crypto/dh/dh_err.c, crypto/dh/dh_key.c, crypto/err/openssl.txt,
+      include/crypto/dherr.h, include/openssl/dh.h,
+      include/openssl/dherr.h.
+    - CVE-2023-5678
+  * SECURITY UPDATE: POLY1305 MAC implementation corrupts vector registers
+    on PowerPC
+    - debian/patches/CVE-2023-6129.patch: fix vector register clobbering in
+      crypto/poly1305/asm/poly1305-ppc.pl.
+    - CVE-2023-6129
+  * SECURITY UPDATE: Excessive time spent checking invalid RSA public keys
+    - debian/patches/CVE-2023-6237.patch: limit the execution time of RSA
+      public key check in crypto/rsa/rsa_sp800_56b_check.c,
+      test/recipes/91-test_pkey_check.t,
+      test/recipes/91-test_pkey_check_data/rsapub_17k.pem.
+    - CVE-2023-6237
+  * SECURITY UPDATE: PKCS12 Decoding crashes
+    - debian/patches/CVE-2024-0727.patch: add NULL checks where ContentInfo
+      data can be NULL in crypto/pkcs12/p12_add.c,
+      crypto/pkcs12/p12_mutl.c, crypto/pkcs12/p12_npas.c,
+      crypto/pkcs7/pk7_mime.c.
+    - CVE-2024-0727
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Wed, 31 Jan 2024 13:03:16 -0500
+
+openssl (3.0.10-1ubuntu3) noble; urgency=medium
+
+  * Drop most of d/libssl3.postinst, keeping only the reboot notification on
+    servers. The dropped code was actually unreachable since around Ubuntu
+    18.04, except for debconf which was loaded but not used.
+  * Remove template for debconf
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Mon, 18 Sep 2023 16:06:16 +0200
+
+openssl (3.0.10-1ubuntu2.1) mantic-security; urgency=medium
+
+  * SECURITY UPDATE: Incorrect cipher key and IV length processing
+    - debian/patches/CVE-2023-5363-1.patch: process key length and iv
+      length early if present in crypto/evp/evp_enc.c.
+    - debian/patches/CVE-2023-5363-2.patch: add unit test in
+      test/evp_extra_test.c.
+    - CVE-2023-5363
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Fri, 13 Oct 2023 07:51:05 -0400
+
+openssl (3.0.10-1ubuntu2) mantic; urgency=medium
+
+  * d/p/intel/*: cherry-pick AVX512 patches for recent Intel CPUs (LP: #2030784)
+
+ -- Simon Chopin <schopin@ubuntu.com>  Tue, 08 Aug 2023 17:51:58 +0200
+
+openssl (3.0.10-1ubuntu1) mantic; urgency=low
+
+  * Merge from Debian unstable. Remaining changes:
+    - Remaining changes:
+      + Symlink changelog{,.Debian}.gz and copyright.gz from libssl-dev to
+        openssl
+      + d/libssl3.postinst: Revert Debian deletion
+        - Skip services restart & reboot notification if needrestart is in-use.
+        - Bump version check to 1.1.1 (bug opened as LP: #1999139)
+        - Use a different priority for libssl1.1/restart-services depending
+          on whether a desktop, or server dist-upgrade is being performed.
+        - Import libraries/restart-without-asking template as used by above.
+      + Add support for building with noudeb build profile.
+      + Use perl:native in the autopkgtest for installability on i386.
+
+ -- Gianfranco Costamagna <locutusofborg@debian.org>  Wed, 02 Aug 2023 08:59:28 +0200
+
+openssl (3.0.10-1) unstable; urgency=medium
+
+  * Import 3.0.10
+   - CVE-2023-2975 (AES-SIV implementation ignores empty associated data
+     entries) (Closes: #1041818).
+   - CVE-2023-3446 (Excessive time spent checking DH keys and parameters).
+     (Closes: #1041817).
+   - CVE-2023-3817 (Excessive time spent checking DH q parameter value).
+   - Drop bc and m4 from B-D.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 01 Aug 2023 22:00:05 +0200
+
+openssl (3.0.9-1ubuntu1) mantic; urgency=low
+
+  * Merge from Debian unstable. Remaining changes:
+    - Remaining changes:
+      + Symlink changelog{,.Debian}.gz and copyright.gz from libssl-dev to
+        openssl
+      + d/libssl3.postinst: Revert Debian deletion
+        - Skip services restart & reboot notification if needrestart is in-use.
+        - Bump version check to 1.1.1 (bug opened as LP: #1999139)
+        - Use a different priority for libssl1.1/restart-services depending
+          on whether a desktop, or server dist-upgrade is being performed.
+        - Import libraries/restart-without-asking template as used by above.
+      + Add support for building with noudeb build profile.
+      + Use perl:native in the autopkgtest for installability on i386.
+
+ -- Gianfranco Costamagna <locutusofborg@debian.org>  Mon, 12 Jun 2023 11:19:44 +0200
+
+openssl (3.0.9-1) unstable; urgency=medium
+
+  * Import 3.0.9
+   - CVE-2023-0464 (Excessive Resource Usage Verifying X.509 Policy
+     Constraints) (Closes: #1034720).
+   - CVE-2023-0465 (Invalid certificate policies in leaf certificates are
+     silently ignored).
+   - CVE-2023-0466 (Certificate policy check not enabled).
+   - Alternative fix for CVE-2022-4304 (Timing Oracle in RSA Decryption).
+   - CVE-2023-2650 (Possible DoS translating ASN.1 object identifiers).
+   - CVE-2023-1255 (Input buffer over-read in AES-XTS implementation on 64 bit ARM).
+   - Add new symbol.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 30 May 2023 18:12:36 +0200
+
+openssl (3.0.8-1ubuntu3) mantic; urgency=medium
+
+  * SECURITY UPDATE: DoS in AES-XTS cipher decryption
+    - debian/patches/CVE-2023-1255.patch: avoid buffer overrread in
+      crypto/aes/asm/aesv8-armx.pl.
+    - CVE-2023-1255
+  * SECURITY UPDATE: Possible DoS translating ASN.1 object identifiers
+    - debian/patches/CVE-2023-2650.patch: restrict the size of OBJECT
+      IDENTIFIERs that OBJ_obj2txt will translate in
+      crypto/objects/obj_dat.c.
+    - CVE-2023-2650
+  * Replace CVE-2022-4304 fix with improved version
+    - debian/patches/revert-CVE-2022-4304.patch: remove previous fix.
+    - debian/patches/CVE-2022-4304.patch: use alternative fix in
+      crypto/bn/bn_asm.c, crypto/bn/bn_blind.c, crypto/bn/bn_lib.c,
+      crypto/bn/bn_local.h, crypto/rsa/rsa_ossl.c.
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Wed, 24 May 2023 13:04:49 -0400
+
+openssl (3.0.8-1ubuntu2) mantic; urgency=medium
+
+  * Manual reupload from lunar-security to mantic-proposed pocket, due to
+    LP failing to copy it
+
+ -- Gianfranco Costamagna <locutusofborg@debian.org>  Wed, 03 May 2023 10:49:04 +0200
+
+openssl (3.0.8-1ubuntu1.1) lunar-security; urgency=medium
+
+  * SECURITY UPDATE: excessive resource use when verifying policy constraints
+    - debian/patches/CVE-2023-0464-1.patch: limit the number of nodes created
+      in a policy tree (the default limit is set to 1000 nodes).
+    - debian/patches/CVE-2023-0464-2.patch: add test cases for the policy
+      resource overuse.
+    - debian/patches/CVE-2023-0464-3.patch: disable the policy tree
+      exponential growth test conditionally.
+    - CVE-2023-0464
+  * SECURITY UPDATE: invalid certificate policies ignored in leaf certificates
+    - debian/patches/CVE-2023-0465-1.patch: ensure that EXFLAG_INVALID_POLICY
+      is checked even in leaf certs.
+    - debian/patches/CVE-2023-0465-2.patch: generate some certificates with
+      the certificatePolicies extension.
+    - debian/patches/CVE-2023-0465-3.patch: add a certificate policies test.
+    - CVE-2023-0466
+  * SECURITY UPDATE: certificate policy check in X509_VERIFY_PARAM_add0_policy
+    not enabled as documented
+    - debian/patches/CVE-2023-0466.patch: fix documentation of
+      X509_VERIFY_PARAM_add0_policy().
+    - CVE-2023-0466
+
+ -- Camila Camargo de Matos <camila.camargodematos@canonical.com>  Mon, 24 Apr 2023 07:52:33 -0300
+
+openssl (3.0.8-1ubuntu1) lunar; urgency=medium
+
+  * Merge 3.0.8 from Debian testing (LP: #2006954)
+    - Remaining changes:
+      + Symlink changelog{,.Debian}.gz and copyright.gz from libssl-dev to
+        openssl
+      + d/libssl3.postinst: Revert Debian deletion
+        - Skip services restart & reboot notification if needrestart is in-use.
+        - Bump version check to 1.1.1 (bug opened as LP: #1999139)
+        - Use a different priority for libssl1.1/restart-services depending
+          on whether a desktop, or server dist-upgrade is being performed.
+        - Import libraries/restart-without-asking template as used by above.
+      + Add support for building with noudeb build profile.
+      + Use perl:native in the autopkgtest for installability on i386.
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Mon, 20 Feb 2023 16:10:19 +0100
+
 openssl (3.0.8-1) unstable; urgency=medium
 
   * Import 3.0.8
@@ -473,6 +1233,40 @@ openssl (3.0.7-2) unstable; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Thu, 19 Jan 2023 21:31:42 +0100
 
+openssl (3.0.7-1ubuntu1) lunar; urgency=medium
+
+  * Merge 3.0.7 from Debian unstable (LP: #1998942)
+    - Drop patches merged upstream:
+      + CVE-2022-3358.patch
+      + CVE-2022-3602-1.patch
+      + CVE-2022-3602-2.patch
+    - Shrink patch since upstream fixed some tests in the patch above:
+      + tests-use-seclevel-1.patch
+    - Drop patch since -DOPENSSL_TLS_SECURITY_LEVEL=2 is now hard-coded:
+      + Set-systemwide-default-settings-for-libssl-users.patch
+    - Drop Debian patch not needed anymore:
+      + TEST-Provide-a-default-openssl.cnf-for-tests.patch
+    - Mention Debian as defaulting to SECLEVEL=2 in addition to Ubuntu:
+      + tls1.2-min-seclevel2.patch
+    - Remaining changes:
+      + Symlink changelog{,.Debian}.gz and copyright.gz from libssl-dev to
+        openssl
+      + d/libssl3.postinst: Revert Debian deletion
+        - Skip services restart & reboot notification if needrestart is in-use.
+        - Bump version check to 1.1.1 (bug opened as LP: #1999139)
+        - Use a different priority for libssl1.1/restart-services depending
+          on whether a desktop, or server dist-upgrade is being performed.
+        - Import libraries/restart-without-asking template as used by above.
+      + Add support for building with noudeb build profile.
+      + Use perl:native in the autopkgtest for installability on i386.
+  * Correct comment as to which TLS version is disabled with our seclevel:
+    - skip_tls1.1_seclevel3_tests.patch
+
+  [Sebastian Andrzej Siewior]
+  * CVE-2022-3996 (X.509 Policy Constraints Double Locking).
+
+ -- Adrien Nader <adrien.nader@canonical.com>  Tue, 06 Dec 2022 15:11:40 +0100
+
 openssl (3.0.7-1) unstable; urgency=medium
 
   * Import 3.0.7
@@ -499,6 +1293,53 @@ openssl (3.0.5-3) unstable; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 18 Sep 2022 21:48:05 +0200
 
+openssl (3.0.5-2ubuntu2) kinetic-security; urgency=medium
+
+  * SECURITY UPDATE: X.509 Email Address Buffer Overflow
+    - debian/patches/CVE-2022-3602-1.patch: fix off by one in punycode
+      decoder in crypto/punycode.c, test/build.info, test/punycode_test.c,
+      test/recipes/04-test_punycode.t.
+    - debian/patches/CVE-2022-3602-2.patch: ensure the result is zero
+      terminated in crypto/punycode.c.
+    - CVE-2022-3602
+  * SECURITY UPDATE: legacy custom cipher issue
+    - debian/patches/CVE-2022-3358.patch: fix usage of custom EVP_CIPHER
+      objects in crypto/evp/digest.c, crypto/evp/evp_enc.c.
+    - CVE-2022-3358
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Thu, 27 Oct 2022 13:05:01 -0400
+
+openssl (3.0.5-2ubuntu1) kinetic; urgency=low
+
+  * Merge from Debian unstable (LP: #1987047). Remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - d/libssl3.postinst: Revert Debian deletion
+      + Skip services restart & reboot notification if needrestart is in-use.
+      + Bump version check to to 1.1.1.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Import libraries/restart-without-asking template as used by above.
+    - Add support for building with noudeb build profile.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+      level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+      below 1.2 and update documentation. Previous default of 1, can be set
+      by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+      using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+    - Use perl:native in the autopkgtest for installability on i386.
+    - d/p/skip_tls1.1_seclevel3_tests.patch: new Ubuntu-specific patch for the
+      testsuite
+    - d/p/Set-systemwide-default-settings-for-libssl-users: partially apply it
+      on Ubuntu to make it easier for user to change security level
+  * Dropped changes, merged upstream:
+    - d/p/fix-avx512-overflow.patch: Cherry-picked from upstream to fix a 3.0.4
+      regression on AVX-512 capable CPUs.
+  * Revert the provider removal from the default configuration, following
+    discussions on LP: #1979639
+
+ -- Simon Chopin <schopin@ubuntu.com>  Fri, 19 Aug 2022 10:05:04 +0200
+
 openssl (3.0.5-2) unstable; urgency=medium
 
   * Update to commit ce3951fc30c7b ("VC++ 2008 or earlier x86 compilers…")
@@ -522,6 +1363,39 @@ openssl (3.0.4-2) unstable; urgency=medium
     (CVE-2022-2274).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Fri, 24 Jun 2022 19:27:02 +0200
+
+openssl (3.0.4-1ubuntu1) kinetic; urgency=medium
+
+  * Merge from Debian unstable (LP: #1979639). Remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - d/libssl3.postinst: Revert Debian deletion
+      + Skip services restart & reboot notification if needrestart is in-use.
+      + Bump version check to to 1.1.1.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Import libraries/restart-without-asking template as used by above.
+    - Add support for building with noudeb build profile.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+      level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+      below 1.2 and update documentation. Previous default of 1, can be set
+      by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+      using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+    - Use perl:native in the autopkgtest for installability on i386.
+    - d/p/skip_tls1.1_seclevel3_tests.patch: new Ubuntu-specific patch for the
+      testsuite
+    - d/p/Set-systemwide-default-settings-for-libssl-users: partially apply it
+      on Ubuntu to make it easier for user to change security level
+  * Dropped changes, merged upstream:
+    - Add some more string comparison fixes
+    - d/p/lp1947588.patch: Cherry-picked as our patches make it very easy to
+      trigger the underlying bug
+    - d/p/lp1978093/*: renew some expiring test certificates
+  * d/p/fix-avx512-overflow.patch: Cherry-picked from upstream to fix a 3.0.4
+    regression on AVX-512 capable CPUs.
+
+ -- Simon Chopin <schopin@ubuntu.com>  Thu, 23 Jun 2022 12:43:23 +0200
 
 openssl (3.0.4-1) unstable; urgency=medium
 
@@ -549,6 +1423,49 @@ openssl (3.0.3-6) unstable; urgency=medium
   * Update to openssl-3.0 head which fixes the expired certs in the testsuite.
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 04 Jun 2022 15:25:53 +0200
+
+openssl (3.0.3-5ubuntu3) kinetic; urgency=medium
+
+  * d/p/lp1978093/*: renew some expiring test certificates (LP: #1978093)
+
+ -- Simon Chopin <schopin@ubuntu.com>  Thu, 09 Jun 2022 13:20:55 +0200
+
+openssl (3.0.3-5ubuntu2) kinetic; urgency=medium
+
+  * d/p/Set-systemwide-default-settings-for-libssl-users: don't comment out
+    the CipherString string to avoid an empty section.
+
+ -- Simon Chopin <schopin@ubuntu.com>  Tue, 31 May 2022 13:02:15 +0200
+
+openssl (3.0.3-5ubuntu1) kinetic; urgency=medium
+
+  * Merge with Debian unstable (LP: #1974035):
+    Remaining change:
+    - Replace duplicate files in the doc directory with symlinks.
+    - d/libssl3.postinst: Revert Debian deletion
+      + Skip services restart & reboot notification if needrestart is in-use.
+      + Bump version check to to 1.1.1.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Import libraries/restart-without-asking template as used by above.
+    - Add support for building with noudeb build profile.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+      level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+      below 1.2 and update documentation. Previous default of 1, can be set
+      by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+      using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+    - Use perl:native in the autopkgtest for installability on i386.
+    - d/p/skip_tls1.1_seclevel3_tests.patch: new Ubuntu-specific patch for the
+      testsuite
+  * Add some more string comparison fixes (LP: #1974037)
+  * d/p/Set-systemwide-default-settings-for-libssl-users: partially apply it on
+    Ubuntu to make it easier for user to change security level (LP: #1972056)
+  * d/p/lp1947588.patch: Cherry-picked as our patches make it very easy to
+    trigger the underlying bug (LP: #1947588)
+
+ -- Simon Chopin <schopin@ubuntu.com>  Tue, 31 May 2022 09:49:54 +0200
 
 openssl (3.0.3-5) unstable; urgency=medium
 
@@ -599,6 +1516,14 @@ openssl (3.0.3-1) experimental; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Fri, 06 May 2022 22:21:52 +0200
 
+openssl (3.0.3-0ubuntu1) kinetic; urgency=medium
+
+  * New upstream release (LP: #1968997):
+    - d/p/CVE-2022-*: dropped, present upstream
+    - d/p/c_rehash-compat.patch: refreshed
+
+ -- Simon Chopin <simon.chopin@canonical.com>  Thu, 05 May 2022 10:56:04 +0200
+
 openssl (3.0.2-1) experimental; urgency=medium
 
   * Import 3.0.2
@@ -606,6 +1531,40 @@ openssl (3.0.2-1) experimental; urgency=medium
       certificates).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 15 Mar 2022 20:54:57 +0100
+
+openssl (3.0.2-0ubuntu2) kinetic; urgency=medium
+
+  * SECURITY UPDATE: c_rehash script allows command injection
+    - debian/patches/CVE-2022-1292.patch: do not use shell to invoke
+      openssl in tools/c_rehash.in.
+    - CVE-2022-1292
+  * SECURITY UPDATE: OCSP_basic_verify may incorrectly verify the response
+    signing certificate
+    - debian/patches/CVE-2022-1343-1.patch: fix OCSP_basic_verify signer
+      certificate validation in crypto/ocsp/ocsp_vfy.c.
+    - debian/patches/CVE-2022-1343-2.patch: test ocsp with invalid
+      responses in test/recipes/80-test_ocsp.t.
+    - CVE-2022-1343
+  * SECURITY UPDATE: incorrect MAC key used in the RC4-MD5 ciphersuite
+    - debian/patches/CVE-2022-1434.patch: fix the RC4-MD5 cipher in
+      providers/implementations/ciphers/cipher_rc4_hmac_md5.c,
+      test/recipes/30-test_evp_data/evpciph_aes_stitched.txt,
+      test/recipes/30-test_evp_data/evpciph_rc4_stitched.txt.
+    - CVE-2022-1434
+  * SECURITY UPDATE: resource leakage when decoding certificates and keys
+    - debian/patches/CVE-2022-1473.patch: fix bug in OPENSSL_LH_flush in
+      crypto/lhash/lhash.c.
+    - CVE-2022-1473
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Tue, 03 May 2022 12:01:34 -0400
+
+openssl (3.0.2-0ubuntu1) jammy; urgency=medium
+
+  * New upstream bugfix release (LP: #1965141)
+  * d/p/skip_tls1.1_seclevel3_tests.patch: new Ubuntu-specific patch for the
+    testsuite
+
+ -- Simon Chopin <simon.chopin@canonical.com>  Wed, 16 Mar 2022 09:35:51 +0100
 
 openssl (3.0.1-1) experimental; urgency=medium
 
@@ -617,6 +1576,60 @@ openssl (3.0.1-1) experimental; urgency=medium
   * Zero used registers at function exit.
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Mon, 27 Dec 2021 11:44:50 +0100
+
+openssl (3.0.1-0ubuntu1) jammy; urgency=medium
+
+  * New upstream release (LP: #1955026).
+    + Dropped patches, merged upstream:
+      - d/p/double-engine-load*
+      - d/p/Add-null-digest-implementation-to-the-default-provid.patch
+      - d/p/Don-t-create-an-ECX-key-with-short-keys.patch
+    + Refreshed patches:
+      - d/p/c_rehash-compat.patch
+
+ -- Simon Chopin <simon.chopin@canonical.com>  Thu, 16 Dec 2021 09:10:48 +0100
+
+openssl (3.0.0-1ubuntu2) jammy; urgency=medium
+
+  * Cherry-pick upstream fixes to prevent double engine loading (LP: #1951943)
+
+ -- Julian Andres Klode <juliank@ubuntu.com>  Tue, 07 Dec 2021 17:15:51 +0100
+
+openssl (3.0.0-1ubuntu1) jammy; urgency=medium
+
+  * Manual merge of version 3.0.0-1 from Debian experimental, remaining
+    changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers, unless needrestart is available.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Skip services restart & reboot notification if needrestart is in-use.
+      + Bump version check to to 1.1.1.
+      + Import libraries/restart-without-asking template as used by above.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Reword the NEWS entry, as applicable on Ubuntu.
+    - Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+      level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+      below 1.2 and update documentation. Previous default of 1, can be set
+      by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+      using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+    - Add support for building with noudeb build profile.
+  * d/p/Don-t-create-an-ECX-key-with-short-keys.patch:
+    Backported from upstream to fix a regression with short keys (LP: #1946213)
+  * d/p/Add-null-digest-implementation-to-the-default-provid.patch:
+    Backported from upstream to fix a compatibility issue with 1.1.1l
+  * Manually call dh_installdirs to fix build failure
+  * Drop some Ubuntu patches merged upstream
+    + The s390x series (00xx) has been applied upstream
+    + The lp-1927161 Intel CET series has been applied upstream
+    + CVE-2021-3449 has been fixed upstream
+    + CVE-2021-3450 doesn't apply to 3.0 branch
+  * Refresh and adapt the remaining patches
+
+ -- Simon Chopin <simon.chopin@canonical.com>  Mon, 20 Sep 2021 18:09:50 +0200
 
 openssl (3.0.0-1) experimental; urgency=medium
 
@@ -692,12 +1705,239 @@ openssl (3.0.0~~alpha1-1) experimental; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 25 Apr 2020 23:08:44 +0200
 
+openssl (1.1.1j-1ubuntu4) impish; urgency=medium
+
+  * Split d/p/pr12272.patch into multiple patchfiles to fix dpkg-source
+    error when attempting to build a source package, due to pr12272.patch
+    patching files multiple times within the same patch. (LP: #1927161)
+    - d/p/lp-1927161-1-x86-Add-endbranch-to-indirect-branch-targets-fo.patch
+    - d/p/lp-1927161-2-Use-swapcontext-for-Intel-CET.patch
+    - d/p/lp-1927161-3-x86-Always-generate-note-gnu-property-section-f.patch
+    - d/p/lp-1927161-4-x86_64-Always-generate-note-gnu-property-sectio.patch
+    - d/p/lp-1927161-5-x86_64-Add-endbranch-at-function-entries-for-In.patch 
+
+ -- Matthew Ruffell <matthew.ruffell@canonical.com>  Wed, 05 May 2021 11:49:27 +1200
+
+openssl (1.1.1j-1ubuntu3) hirsute; urgency=medium
+
+  * SECURITY UPDATE: NULL pointer deref in signature_algorithms processing
+    - debian/patches/CVE-2021-3449-1.patch: fix NULL pointer dereference in
+      ssl/statem/extensions.c.
+    - debian/patches/CVE-2021-3449-2.patch: teach TLSProxy how to encrypt
+      <= TLSv1.2 ETM records in util/perl/TLSProxy/Message.pm.
+    - debian/patches/CVE-2021-3449-3.patch: add a test to
+      test/recipes/70-test_renegotiation.t.
+    - debian/patches/CVE-2021-3449-4.patch: ensure buffer/length pairs are
+      always in sync in ssl/s3_lib.c, ssl/ssl_lib.c,
+      ssl/statem/extensions.c, ssl/statem/extensions_clnt.c,
+      ssl/statem/statem_clnt.c, ssl/statem/statem_srvr.c.
+    - CVE-2021-3449
+  * SECURITY UPDATE: CA cert check bypass with X509_V_FLAG_X509_STRICT
+    - debian/patches/CVE-2021-3450-1.patch: do not override error return
+      value by check_curve in crypto/x509/x509_vfy.c,
+      test/verify_extra_test.c.
+    - debian/patches/CVE-2021-3450-2.patch: fix return code check in
+      crypto/x509/x509_vfy.c.
+    - CVE-2021-3450
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Thu, 25 Mar 2021 11:44:30 -0400
+
+openssl (1.1.1j-1ubuntu2) hirsute; urgency=medium
+
+  * No-change upload to pick up lto.
+
+ -- Matthias Klose <doko@ubuntu.com>  Tue, 23 Mar 2021 15:24:20 +0100
+
+openssl (1.1.1j-1ubuntu1) hirsute; urgency=medium
+
+  * Merge from Debian unstable.  Remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers, unless needrestart is available.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Skip services restart & reboot notification if needrestart is in-use.
+      + Bump version check to to 1.1.1.
+      + Import libraries/restart-without-asking template as used by above.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Reword the NEWS entry, as applicable on Ubuntu.
+    - Cherrypick s390x SIMD acceleration patches for poly1305 and chacha20
+      and ECC from master.
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+      level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+      below 1.2 and update documentation. Previous default of 1, can be set
+      by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+      using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+    - Import https://github.com/openssl/openssl/pull/12272.patch to enable
+      CET.
+  * Add support for building with noudeb build profile.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Tue, 23 Feb 2021 22:01:12 +0000
+
+openssl (1.1.1j-1) unstable; urgency=medium
+
+  * New upstream version.
+   - CVE-2021-23841 (NULL pointer deref in X509_issuer_and_serial_hash()).
+   - CVE-2021-23840 (Possible overflow of the output length argument in
+     EVP_CipherUpdate(), EVP_EncryptUpdate() and EVP_DecryptUpdate()).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 16 Feb 2021 20:50:01 +0100
+
+openssl (1.1.1i-3ubuntu2) hirsute; urgency=medium
+
+  * No-change rebuild to drop the udeb package.
+
+ -- Matthias Klose <doko@ubuntu.com>  Mon, 22 Feb 2021 10:35:47 +0100
+
+openssl (1.1.1i-3ubuntu1) hirsute; urgency=medium
+
+  * Merge from Debian unstable.  Remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers, unless needrestart is available.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Skip services restart & reboot notification if needrestart is in-use.
+      + Bump version check to to 1.1.1.
+      + Import libraries/restart-without-asking template as used by above.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Reword the NEWS entry, as applicable on Ubuntu.
+    - Cherrypick s390x SIMD acceleration patches for poly1305 and chacha20
+      and ECC from master.
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+      level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+      below 1.2 and update documentation. Previous default of 1, can be set
+      by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+      using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+    - Import https://github.com/openssl/openssl/pull/12272.patch to enable
+      CET.
+
+  * Drop many patches included upstream.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Mon, 08 Feb 2021 11:08:21 +0000
+
+openssl (1.1.1i-3) unstable; urgency=medium
+
+  * Cherry-pick a patch from upstream to address #13931.
+  * Enable LFS. Thanks to Dan Nicholson for debugging (Closes: #923479).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 30 Jan 2021 14:06:46 +0100
+
+openssl (1.1.1i-2) unstable; urgency=medium
+
+  * Apply two patches from upstream to address x509 related regressions.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 17 Jan 2021 20:08:26 +0100
+
+openssl (1.1.1i-1) unstable; urgency=medium
+
+  * New upstream version.
+    - CVE-2020-1971 (EDIPARTYNAME NULL pointer de-reference).
+    - Restore rejection of expired trusted (root) certificate
+      (Closes: #976465).
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 08 Dec 2020 20:32:32 +0100
+
+openssl (1.1.1h-1) unstable; urgency=medium
+
+  * New upstream version
+  * Disable CAPI engine, it is designed for Windows.
+
+ -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 11 Oct 2020 00:00:47 +0200
+
 openssl (1.1.1g-1) unstable; urgency=medium
 
   * New upstream version
     - CVE-2020-1967 (Segmentation fault in SSL_check_chain).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Tue, 21 Apr 2020 21:45:21 +0200
+
+openssl (1.1.1f-1ubuntu5) hirsute; urgency=medium
+
+  * SECURITY UPDATE: EDIPARTYNAME NULL pointer de-ref
+    - debian/patches/CVE-2020-1971-1.patch: use explicit tagging for
+      DirectoryString in crypto/x509v3/v3_genn.c.
+    - debian/patches/CVE-2020-1971-2.patch: correctly compare EdiPartyName
+      in crypto/x509v3/v3_genn.c.
+    - debian/patches/CVE-2020-1971-3.patch: check that multi-strings/CHOICE
+      types don't use implicit tagging in crypto/asn1/asn1_err.c,
+      crypto/asn1/tasn_dec.c, crypto/err/openssl.txt,
+      include/openssl/asn1err.h.
+    - debian/patches/CVE-2020-1971-4.patch: complain if we are attempting
+      to encode with an invalid ASN.1 template in crypto/asn1/asn1_err.c,
+      crypto/asn1/tasn_enc.c, crypto/err/openssl.txt,
+      include/openssl/asn1err.h.
+    - debian/patches/CVE-2020-1971-5.patch: add a test for GENERAL_NAME_cmp
+      in test/v3nametest.c.
+    - debian/patches/CVE-2020-1971-6.patch: add a test for
+      encoding/decoding using an invalid ASN.1 Template in
+      test/asn1_decode_test.c, test/asn1_encode_test.c.
+    - CVE-2020-1971
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Tue, 08 Dec 2020 12:33:52 -0500
+
+openssl (1.1.1f-1ubuntu4) groovy; urgency=medium
+
+  * Cherrypick upstream fix for non-interactive detection on Linux. LP:
+    #1879826
+  * Cherrypick AES CTR-DRGB: performance improvement LP: #1799928
+  * Skip services restart & reboot notification if needrestart is in-use
+    LP: #1895708
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Tue, 15 Sep 2020 18:04:36 +0100
+
+openssl (1.1.1f-1ubuntu3) groovy; urgency=medium
+
+  * Import https://github.com/openssl/openssl/pull/12272.patch to enable
+    CET.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Thu, 25 Jun 2020 14:18:43 +0100
+
+openssl (1.1.1f-1ubuntu2) focal; urgency=medium
+
+  * SECURITY UPDATE: Segmentation fault in SSL_check_chain
+    - debian/patches/CVE-2020-1967-1.patch: add test for CVE-2020-1967 in
+      test/recipes/70-test_sslsigalgs.t.
+    - debian/patches/CVE-2020-1967-2.patch: fix NULL dereference in
+      SSL_check_chain() for TLS 1.3 in ssl/t1_lib.c.
+    - debian/patches/CVE-2020-1967-3.patch: fix test in
+      test/recipes/70-test_sslsigalgs.t.
+    - debian/patches/CVE-2020-1967-4.patch: fix test in
+      test/recipes/70-test_sslsigalgs.t.
+    - CVE-2020-1967
+
+ -- Marc Deslauriers <marc.deslauriers@ubuntu.com>  Mon, 20 Apr 2020 07:53:50 -0400
+
+openssl (1.1.1f-1ubuntu1) focal; urgency=low
+
+  * Merge from Debian unstable.  Remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Bump version check to to 1.1.1.
+      + Import libraries/restart-without-asking template as used by above.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Reword the NEWS entry, as applicable on Ubuntu.
+    - Cherrypick s390x SIMD acceleration patches for poly1305 and chacha20
+      and ECC from master.
+    - Use perl:native in the autopkgtest for installability on i386.
+    - Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+      level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+      below 1.2 and update documentation. Previous default of 1, can be set
+      by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+      using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Fri, 03 Apr 2020 18:31:00 +0100
 
 openssl (1.1.1f-1) unstable; urgency=medium
 
@@ -719,6 +1959,50 @@ openssl (1.1.1e-1) unstable; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Wed, 18 Mar 2020 20:59:39 +0100
 
+openssl (1.1.1d-2ubuntu6) focal; urgency=medium
+
+  * Revert version number change to 1.1.1e-dev.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Fri, 06 Mar 2020 04:08:51 +0000
+
+openssl (1.1.1d-2ubuntu4) focal; urgency=medium
+
+  * Apply 1_1_1-stable branch patches
+  * Apply s390x ECC assembly pack improvements
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Wed, 26 Feb 2020 21:54:47 +0000
+
+openssl (1.1.1d-2ubuntu3) focal; urgency=medium
+
+  * Use perl:native in the autopkgtest for installability on i386.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Thu, 16 Jan 2020 14:15:26 +0000
+
+openssl (1.1.1d-2ubuntu2) focal; urgency=low
+
+  * Merge from Debian unstable.  Remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+      + Bump version check to to 1.1.1.
+      + Import libraries/restart-without-asking template as used by above.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Reword the NEWS entry, as applicable on Ubuntu.
+    - Cherrypick s390x SIMD acceleration patches for poly1305 and chacha20
+      from master.
+
+  * Set OPENSSL_TLS_SECURITY_LEVEL=2 as compiled-in minimum security
+    level. Change meaning of SECURITY_LEVEL=2 to prohibit TLS versions
+    below 1.2 and update documentation. Previous default of 1, can be set
+    by calling SSL_CTX_set_security_level(), SSL_set_security_level() or
+    using ':@SECLEVEL=1' CipherString value in openssl.cfg.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Wed, 08 Jan 2020 17:17:41 +0000
+
 openssl (1.1.1d-2) unstable; urgency=medium
 
   * Reenable AES-CBC-HMAC-SHA ciphers (Closes: #941987).
@@ -737,6 +2021,47 @@ openssl (1.1.1d-1) unstable; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sat, 14 Sep 2019 00:38:12 +0200
 
+openssl (1.1.1c-1ubuntu4) eoan; urgency=medium
+
+  * Cherrypick s390x SIMD acceleration patches for poly1305 and chacha20
+    from master. LP: #1736705 LP: #1736704
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Tue, 20 Aug 2019 12:46:33 +0100
+
+openssl (1.1.1c-1ubuntu3) eoan; urgency=medium
+
+  * Import libraries/restart-without-asking as used in postinst, to
+    prevent failure to configure the package without debconf database. LP:
+    #1832919
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Thu, 20 Jun 2019 17:59:55 +0100
+
+openssl (1.1.1c-1ubuntu2) eoan; urgency=medium
+
+  * Bump major version of OpenSSL in postinst to trigger services restart
+    upon upgrade. Many services listed there must be restarted when
+    upgrading 1.1.0 to 1.1.1. LP: #1832522
+  * Fix path to Xorg for reboot notifications on desktop. LP: #1832421
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Thu, 13 Jun 2019 15:29:07 +0100
+
+openssl (1.1.1c-1ubuntu1) eoan; urgency=low
+
+  * Merge from Debian unstable.  Remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Drop the NEWS entry, not applicable on Ubuntu.
+  * Cherrypick upstream patch to fix ca -spkac output to be text again
+    LP: #1828215
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Mon, 10 Jun 2019 18:11:35 +0100
+
 openssl (1.1.1c-1) unstable; urgency=medium
 
   * New upstream version
@@ -745,6 +2070,21 @@ openssl (1.1.1c-1) unstable; urgency=medium
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Thu, 30 May 2019 17:27:48 +0200
 
+openssl (1.1.1b-2ubuntu1) devel; urgency=medium
+
+  * Merge from Debian unstable, remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Drop the NEWS entry, not applicable on Ubuntu.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Wed, 17 Apr 2019 17:26:42 +0100
+
 openssl (1.1.1b-2) unstable; urgency=medium
 
   * Fix BUF_MEM regression (Closes: #923516)
@@ -752,6 +2092,33 @@ openssl (1.1.1b-2) unstable; urgency=medium
   * Ship an openssl.cnf in libssl1.1-udeb.dirs
 
  -- Kurt Roeckx <kurt@roeckx.be>  Tue, 16 Apr 2019 21:31:11 +0200
+
+openssl (1.1.1b-1ubuntu2) disco; urgency=medium
+
+  * debian/rules: Ship openssl.cnf in libssl1.1-udeb, as required to use
+    OpenSSL by other udebs, e.g. wget-udeb. LP: #1822898
+
+  * Drop debian/patches/UBUNTU-lower-tls-security-level-for-compat.patch
+    to revert TLS_SECURITY_LEVEL back to 1. LP: #1822984
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Wed, 03 Apr 2019 11:50:23 +0100
+
+openssl (1.1.1b-1ubuntu1) disco; urgency=medium
+
+  * Merge from Debian unstable, remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Further decrease security level from 1 to 0, for compatibility with
+      openssl 1.0.2.
+    - Drop the NEWS entry, not applicable on Ubuntu.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Wed, 27 Feb 2019 18:13:17 -0500
 
 openssl (1.1.1b-1) unstable; urgency=medium
 
@@ -763,6 +2130,28 @@ openssl (1.1.1b-1) unstable; urgency=medium
   * Update symbol list
 
  -- Kurt Roeckx <kurt@roeckx.be>  Tue, 26 Feb 2019 19:52:12 +0100
+
+openssl (1.1.1a-1ubuntu2) disco; urgency=medium
+
+  * Drop the NEWS entry, not applicable on Ubuntu.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Wed, 28 Nov 2018 14:24:28 +0000
+
+openssl (1.1.1a-1ubuntu1) disco; urgency=medium
+
+  * Merge from Debian unstable, remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Further decrease security level from 1 to 0, for compatibility with
+      openssl 1.0.2.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Wed, 28 Nov 2018 14:06:04 +0000
 
 openssl (1.1.1a-1) unstable; urgency=medium
 
@@ -786,6 +2175,28 @@ openssl (1.1.1-2) unstable; urgency=medium
     (Closes: #875423, #907631, #911389, #912067).
 
  -- Sebastian Andrzej Siewior <sebastian@breakpoint.cc>  Sun, 28 Oct 2018 23:52:24 +0100
+
+openssl (1.1.1-1ubuntu2) cosmic; urgency=medium
+
+  * Fixup typpos in the autopkgtest binary name.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Tue, 25 Sep 2018 15:41:07 +0100
+
+openssl (1.1.1-1ubuntu1) cosmic; urgency=medium
+
+  * Merge from Debian unstable, remaining changes:
+    - Replace duplicate files in the doc directory with symlinks.
+    - debian/libssl1.1.postinst:
+      + Display a system restart required notification on libssl1.1
+        upgrade on servers.
+      + Use a different priority for libssl1.1/restart-services depending
+        on whether a desktop, or server dist-upgrade is being performed.
+    - Revert "Enable system default config to enforce TLS1.2 as a
+      minimum" & "Increase default security level from 1 to 2".
+    - Further decrease security level from 1 to 0, for compatibility with
+      openssl 1.0.2.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Mon, 17 Sep 2018 13:24:38 +0100
 
 openssl (1.1.1-1) unstable; urgency=medium
 
