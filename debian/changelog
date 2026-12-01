@@ -6,6 +6,9 @@ openssl (4.0.3-1ubuntu2) tenacious; urgency=medium
     This also covers whole-chain verification callbacks that call
     X509_verify_cert(3).
     Document the same in SSL_CTX_set_verify(3) and openssl-env(7).
+  * d/tests: Test upki certificate revocation against a local
+    TLS server using a mock upki cache; cover s_client and curl with
+    non-revoked and revoked certificates, and OPENSSL_DISABLE_UPKI.
 
  -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Mon, 30 Nov 2026 14:17:24 +0530
 

@@ -1,0 +1,2 @@
+debian/tests/upki/cache/revocation/index.bin
+debian/tests/upki/cache/revocation/test.filter

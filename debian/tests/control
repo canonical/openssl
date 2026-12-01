@@ -1,3 +1,7 @@
 Tests: run-25-test-verify
 Depends: openssl, perl:native
 Restrictions: rw-build-tree, allow-stderr
+
+Tests: test-upki
+Depends: openssl, curl, libupki-openssl1, upki
+Restrictions: needs-root, allow-stderr

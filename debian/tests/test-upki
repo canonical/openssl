@@ -1,0 +1,132 @@
+#!/bin/sh
+# Check upki revocation checking through libssl's verify callback.
+# openssl s_client installs a verify callback, so this exercises the
+# chaining of that callback with the upki check.
+
+set -eu
+
+TEST_DIR=$(dirname "$0")
+CA_CERT="$TEST_DIR/upki/ca-cert.pem"
+UPKI_CACHE_DIR=/var/cache/upki/revocation
+NON_REVOKED_CERT="$TEST_DIR/upki/non-revoked-cert.pem"
+NON_REVOKED_CERT_KEY="$TEST_DIR/upki/non-revoked-cert-key.pem"
+REVOKED_CERT="$TEST_DIR/upki/revoked-cert.pem"
+REVOKED_CERT_KEY="$TEST_DIR/upki/revoked-cert-key.pem"
+WORKDIR=$(mktemp -d)
+SERVER_PID=
+PORT=4433
+
+cleanup() {
+    if [ -n "$SERVER_PID" ]; then
+        kill "$SERVER_PID" 2>/dev/null || true
+        wait "$SERVER_PID" 2>/dev/null || true
+    fi
+    rm -rf "$WORKDIR"
+}
+trap cleanup EXIT INT TERM
+
+fail_and_quit() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+
+banner() {
+    printf '\n===== %s =====\n' "$*" >&2
+}
+
+start_server() {
+    cert=$1
+    cert_key=$2
+    if [ -n "$SERVER_PID" ]; then
+        kill "$SERVER_PID" 2>/dev/null || true
+        wait "$SERVER_PID" 2>/dev/null || true
+        SERVER_PID=
+    fi
+    cat "$cert" "$CA_CERT" > "$WORKDIR/chain.pem"
+    openssl s_server -accept "127.0.0.1:$PORT" \
+        -cert "$WORKDIR/chain.pem" -key "$cert_key" \
+        -quiet -www >"$WORKDIR/server.log" 2>&1 &
+    SERVER_PID=$!
+    sleep 1
+}
+
+# set -verify_return_error to make s_client reject verification errors
+# so that its exit status reflects the upki result.
+# -quiet hides the session dump;
+# -no_ign_eof with /dev/null lets successful handshakes terminate.
+run_sclient() {
+    openssl s_client -connect "127.0.0.1:$PORT" -CAfile "$CA_CERT" \
+        -verify_return_error -quiet -no_ign_eof "$@" </dev/null 2>&1
+}
+
+# -4 forces localhost to IPv4, where s_server listens.  -sS hides progress
+# but keeps errors; -o /dev/null drops the s_server HTML body.
+# 2>&1 lets callers capture the error output.
+run_curl() {
+    curl -4 -sS --cacert "$CA_CERT" -o /dev/null \
+        "https://localhost:$PORT/" 2>&1
+}
+
+# Do not let the fetcher replace our fixture while the test is running.
+systemctl stop upki-fetch.timer upki-fetch.service 2>/dev/null || true
+
+mkdir -p "$UPKI_CACHE_DIR"
+cp "$TEST_DIR/upki/cache/revocation/"* "$UPKI_CACHE_DIR/"
+
+unset OPENSSL_DISABLE_UPKI || true
+
+# The curl cases are only meaningful with the OpenSSL backend.
+curl --version | grep -q 'OpenSSL' ||
+    fail_and_quit "curl is not built against OpenSSL"
+
+# Non-revoked certificate: verification must succeed.
+banner "non-revoked certificate (s_client)"
+start_server "$NON_REVOKED_CERT" "$NON_REVOKED_CERT_KEY"
+if output=$(run_sclient); then
+    printf '%s\n' "$output" >&2
+else
+    rc=$?
+    printf '%s\n' "$output" >&2
+    fail_and_quit "non-revoked certificate was rejected (s_client exited $rc)"
+fi
+echo "PASS: non-revoked certificate accepted by s_client"
+
+banner "non-revoked certificate (curl)"
+if output=$(run_curl); then
+    printf '%s\n' "$output" >&2
+else
+    rc=$?
+    printf '%s\n' "$output" >&2
+    fail_and_quit "non-revoked certificate was rejected (curl exited $rc)"
+fi
+echo "PASS: non-revoked certificate accepted by curl"
+
+# Revoked certificate: verification must fail.
+banner "revoked certificate (s_client)"
+start_server "$REVOKED_CERT" "$REVOKED_CERT_KEY"
+if output=$(run_sclient); then
+    printf '%s\n' "$output" >&2
+    fail_and_quit "revoked certificate was accepted"
+fi
+printf '%s\n' "$output" >&2
+echo "PASS: revoked certificate rejected by s_client"
+
+banner "revoked certificate (curl)"
+if output=$(run_curl); then
+    printf '%s\n' "$output" >&2
+    fail_and_quit "revoked certificate was accepted by curl"
+fi
+printf '%s\n' "$output" >&2
+echo "PASS: revoked certificate rejected by curl"
+
+# Same revoked certificate, but with the upki check disabled.
+banner "revoked certificate (s_client, OPENSSL_DISABLE_UPKI)"
+export OPENSSL_DISABLE_UPKI=1
+if output=$(run_sclient); then
+    printf '%s\n' "$output" >&2
+else
+    rc=$?
+    printf '%s\n' "$output" >&2
+    fail_and_quit "revoked certificate rejected with OPENSSL_DISABLE_UPKI set (s_client exited $rc)"
+fi
+echo "PASS: revoked certificate accepted by s_client with OPENSSL_DISABLE_UPKI set"
