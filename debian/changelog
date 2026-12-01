@@ -9,8 +9,9 @@ openssl (4.0.3-1ubuntu2) tenacious; urgency=medium
   * d/tests: Test upki certificate revocation against a local
     TLS server using a mock upki cache; cover s_client and curl with
     non-revoked and revoked certificates, and OPENSSL_DISABLE_UPKI.
+  * d/control: Recommend libupki-openssl1 to install upki support by default.
 
- -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Mon, 30 Nov 2026 14:17:24 +0530
+ -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Tue, 08 Dec 2026 11:47:55 +0530
 
 openssl (4.0.3-1ubuntu1) stonking; urgency=medium
 
