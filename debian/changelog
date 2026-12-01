@@ -1,3 +1,14 @@
+openssl (4.0.3-1ubuntu2) tenacious; urgency=medium
+
+  * d/patches: Use upki to perform revocation checks for TLS server
+    certificates by default. This is optional and works only when
+    libupki-openssl1 is installed and `OPENSSL_DISABLE_UPKI` is not set.
+    This also covers whole-chain verification callbacks that call
+    X509_verify_cert(3).
+    Document the same in SSL_CTX_set_verify(3) and openssl-env(7).
+
+ -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Mon, 30 Nov 2026 14:17:24 +0530
+
 openssl (4.0.3-1ubuntu1) stonking; urgency=medium
 
   * Merge with Debian experimental (LP: #2167826). Remaining changes:

@@ -1,0 +1,188 @@
+From: Shiva Kiran Koninty <shiva.koninty@canonical.com>
+Date: Mon, 30 Nov 2026 17:29:00 +0530
+Subject: Use upki to perform revocation checks by default
+
+Load libupki_openssl to perform revocation checks for TLS server
+certificate chains.
+The upki check runs before the application verify callback and returns its
+result to it, giving the application the ultimate authority to decide.
+Whole-chain verification callbacks that call X509_verify_cert(3) are covered
+as well.
+Add environment variable OPENSSL_DISABLE_UPKI to disable the integration.
+
+Co-authored-by: Julian Andres Klode <juliank@ubuntu.com>
+
+Forwarded: not-needed
+Last-Update: 2026-12-08
+---
+ doc/man3/SSL_CTX_set_verify.pod |    9 ++
+ doc/man7/openssl-env.pod        |    8 ++
+ ssl/ssl_cert.c                  |  101 +++++++++++++++++++++++++++++++-
+ 3 files changed, 117 insertions(+), 1 deletion(-)
+
+Index: openssl-launchpad/doc/man3/SSL_CTX_set_verify.pod
+===================================================================
+--- openssl-launchpad.orig/doc/man3/SSL_CTX_set_verify.pod
++++ openssl-launchpad/doc/man3/SSL_CTX_set_verify.pod
+@@ -206,6 +206,15 @@ Its return value is identical to B<preve
+ failure will lead to a termination of the TLS/SSL handshake with an
+ alert message, if SSL_VERIFY_PEER is set.
+ 
++On Ubuntu, if the upki library for OpenSSL (F<libupki_openssl.so.1>)
++is installed, libssl uses it to perform revocation checks of server
++certificate chains.
++This is done via upki's `upki_openssl_verify_callback()`.
++If an application provides its own callback, it is chained to run after upki's
++callback, allowing it to have the final decision.
++upki will not be used if the B<OPENSSL_DISABLE_UPKI> environment variable is set,
++see L<openssl-env(7)>.
++
+ After calling SSL_set_post_handshake_auth(), the client will need to add a
+ certificate or certificate callback to its configuration before it can
+ successfully authenticate. This must be called before SSL_connect().
+Index: openssl-launchpad/doc/man7/openssl-env.pod
+===================================================================
+--- openssl-launchpad.orig/doc/man7/openssl-env.pod
++++ openssl-launchpad/doc/man7/openssl-env.pod
+@@ -21,6 +21,14 @@ See L<CTLOG_STORE_new(3)>.
+ 
+ This variable is considered a security-sensitive environment variable.
+ 
++=item B<OPENSSL_DISABLE_UPKI>
++
++On Ubuntu, if set (to any value), libssl does not check server certificates
++for revocation with upki.
++See L<SSL_CTX_set_verify(3)>.
++
++This variable is considered a security-sensitive environment variable.
++
+ =item B<HOME>, B<SYSTEMROOT>, B<USERPROFILE>
+ 
+ Path which L<RAND_file_name(3)> uses as a directory for the random seed file
+Index: openssl-launchpad/ssl/ssl_cert.c
+===================================================================
+--- openssl-launchpad.orig/ssl/ssl_cert.c
++++ openssl-launchpad/ssl/ssl_cert.c
+@@ -27,6 +27,7 @@
+ #include "ssl_cert_table.h"
+ #include "internal/thread_once.h"
+ #include "internal/ssl_unwrap.h"
++#include <dlfcn.h>
+ #ifndef OPENSSL_NO_POSIX_IO
+ #include <sys/stat.h>
+ #ifdef _WIN32
+@@ -60,6 +61,91 @@ int SSL_get_ex_data_X509_STORE_CTX_idx(v
+     return ssl_x509_store_ctx_idx;
+ }
+ 
++/*
++ * Ubuntu: check server certificates for revocation with upki.
++ * The upki check runs first; an application verify callback gets the final say.
++ * See SSL_CTX_set_verify(3).
++ */
++static SSL_verify_cb upki_openssl_verify_callback = NULL;
++static CRYPTO_ONCE upki_openssl_once = CRYPTO_ONCE_STATIC_INIT;
++
++/* A slot in X509_STORE_CTX to stash an existing application callback,
++ * so that it can later be retrieved inside our upki_chained_verify_cb().
++ */
++static int app_verify_cb_idx = -1;
++
++typedef union {
++    void *p;
++    SSL_verify_cb cb;
++} app_verify_cb;
++
++DEFINE_RUN_ONCE_STATIC(upki_openssl_init)
++{
++    union {
++        void *sym;
++        unsigned long (*version_num)(void);
++        SSL_verify_cb verify_cb;
++    } u;
++    void *handle;
++
++    if (ossl_safe_getenv("OPENSSL_DISABLE_UPKI"))
++        return 0;
++
++    /* RTLD_NOW: an unusable library must fail here, not during a handshake */
++    handle = dlopen("libupki_openssl.so.1", RTLD_NOW | RTLD_LOCAL);
++    if (handle == NULL) {
++        (void)dlerror();
++        return 0;
++    }
++
++    /*
++     * upki also makes calls into libcrypto, so it must use the same
++     * libcrypto as we do.  It does not if libssl is linked statically, or if
++     * upki was built against another OpenSSL ABI.
++     */
++    u.sym = dlsym(handle, "OpenSSL_version_num");
++    if (u.version_num != OpenSSL_version_num)
++        goto err;
++
++    u.sym = dlsym(handle, "upki_openssl_verify_callback");
++    if (u.verify_cb == NULL)
++        goto err;
++
++    app_verify_cb_idx = X509_STORE_CTX_get_ex_new_index(
++        0, "libssl upki verify callback", NULL, NULL, NULL);
++    if (app_verify_cb_idx < 0)
++        goto err;
++
++    /* The handle is never closed, the callback is used for process lifetime */
++    upki_openssl_verify_callback = u.verify_cb;
++    return 1;
++
++err:
++    dlclose(handle);
++    (void)dlerror();
++    return 0;
++}
++
++/*
++ * A callback that chains upki's callback with an application callback.
++ * upki's callback is run first, followed by the application callback
++ * allowing the latter to have the final decision.
++ */
++static int upki_chained_verify_cb(int ok, X509_STORE_CTX *ctx)
++{
++    app_verify_cb app;
++
++    /* Retrieve the stashed application callback */
++    app.p = X509_STORE_CTX_get_ex_data(ctx, app_verify_cb_idx);
++
++    ok = upki_openssl_verify_callback(ok, ctx);
++
++    if (app.cb != NULL)
++        ok = app.cb(ok, ctx);
++
++    return ok;
++}
++
+ CERT *ssl_cert_new(size_t ssl_pkey_num)
+ {
+     CERT *ret = NULL;
+@@ -520,8 +606,21 @@ static int ssl_verify_internal(SSL_CONNE
+      */
+     X509_VERIFY_PARAM_set1(param, s->param);
+ 
+-    if (s->verify_callback)
++    if (!s->server && sk
++        && RUN_ONCE(&upki_openssl_once, upki_openssl_init)) {
++        app_verify_cb app;
++
++        app.cb = s->verify_callback;
++        if (!app.cb && verify_store)
++            app.cb = X509_STORE_get_verify_cb(verify_store);
++
++        if (X509_STORE_CTX_set_ex_data(ctx, app_verify_cb_idx, app.p))
++            X509_STORE_CTX_set_verify_cb(ctx, upki_chained_verify_cb);
++        else
++            X509_STORE_CTX_set_verify_cb(ctx, app.cb ? app.cb : upki_openssl_verify_callback);
++    } else if (s->verify_callback) {
+         X509_STORE_CTX_set_verify_cb(ctx, s->verify_callback);
++    }
+ 
+     if (sctx->app_verify_callback != NULL) {
+         i = sctx->app_verify_callback(ctx, sctx->app_verify_arg);

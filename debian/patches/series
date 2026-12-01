@@ -6,6 +6,7 @@ Configure-allow-to-enable-ktls-if-target-does-not-start-w.patch
 
 default-configuration-read-dropins-and-crypto-config.patch
 regex_match_ecp_nistp521-ppc64.patch
+verify-upki.patch
 
 # Ubuntu FIPS patches
 fips/crypto-Add-kernel-FIPS-mode-detection.patch
