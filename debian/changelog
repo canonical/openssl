@@ -6,6 +6,8 @@ upki (1.0.4-0ubuntu1) tenacious; urgency=medium
   * d/copyright: Refresh copyright information
   * d/patches: Drop 32-bit overflow and empty OpenSSL store patches as
     they are now upstream.
+  * d/patches: Disable backtraces for errors while retaining them for panics
+    to prevent upki-cli tests from failing.
 
  -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Fri, 27 Nov 2026 17:04:38 +0530
 

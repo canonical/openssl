@@ -1,0 +1,24 @@
+From: Shiva Kiran Koninty <shiva.koninty@canonical.com>
+Subject: Disable error backtraces in CLI tests
+Origin: vendor, Ubuntu
+Forwarded: not-needed
+Last-Update: 2026-12-01
+
+Ubuntu's Cargo wrapper sets RUST_BACKTRACE=1, which includes
+backtraces to the test outputs. This breaks CLI tests that
+compare stdout and stderr.
+Make the test CLI set RUST_LIB_BACKTRACE=0 to suppress
+backtraces in errors, while retaining them for panics.
+
+--- a/upki-cli/tests/integration.rs
++++ b/upki-cli/tests/integration.rs
+@@ -673,6 +673,9 @@ fn typical_incremental_fetch_dry_run() {
+ 
+ fn upki() -> Command {
+     let mut cmd = Command::new("cargo");
++    // Output backtraces only during panics
++    // See: https://docs.rs/eyre/0.6.14/eyre/#details
++    cmd.env("RUST_LIB_BACKTRACE", "0");
+     cmd.arg("run")
+         .arg("--quiet")
+         .arg("--package")
