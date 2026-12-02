@@ -1,0 +1,32 @@
+From: Shiva Kiran Koninty <shiva.koninty@canonical.com>
+Subject: Ignore s390x backchain warnings in CLI tests
+Origin: vendor, Ubuntu
+Forwarded: not-needed
+Last-Update: 2026-11-27
+
+Ubuntu's s390x toolchain adds the unstable `-Ctarget-feature=+backchain`
+flag. This causes Cargo to emit a warning, which in turn breaks the
+CLI tests that assert stdout/stderr.
+
+Fix it by making the tests filter out the warning.
+
+---
+ upki-cli/tests/integration.rs | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+--- a/upki-cli/tests/integration.rs
++++ b/upki-cli/tests/integration.rs
+@@ -738,6 +738,13 @@ fn write_config(temp: &TempDir, fetch_ur
+ 
+ fn apply_common_filters() -> SettingsBindDropGuard {
+     let mut settings = insta::Settings::clone_current();
++    // Ubuntu's s390x toolchain adds the unstable `-Ctarget-feature=+backchain`
++    // rustflag, causing cargo to emit warnings.
++    // Filter out these warnings to prevent the tests from failing.
++    settings.add_filter(
++        r"(?m)^warning: unstable feature specified for `-Ctarget-feature`: `backchain`\n(?:  [|=][^\n]*\n)*\n*",
++        "",
++    );
+     // remove source locations in errors
+     settings.add_filter(r"\.rs:\d+:\d+", ".rs:[LINE]:[COLUMN]");
+     // remove http.server timestamps

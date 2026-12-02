@@ -3,3 +3,4 @@ aws-lc.patch
 release-lto.patch
 refuse-fetch-as-root.patch
 cli-tests-disable-backtraces.patch
+s390x-ignore-backchain-warnings.patch
