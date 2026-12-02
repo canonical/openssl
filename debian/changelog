@@ -9,6 +9,9 @@ upki (1.0.4-0ubuntu1) tenacious; urgency=medium
   * d/patches: Disable backtraces for errors while retaining them for panics
     to prevent upki-cli tests from failing.
   * d/patches: Ignore s390x backchain warnings in CLI tests.
+  * debian/*.install: Use upstream provided systemd service, timer, and sysusers files.
+    This also implies that upki fetches will now run every two hours as
+    recommended by upstream instead of the earlier six hours.
 
  -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Fri, 27 Nov 2026 17:04:38 +0530
 
