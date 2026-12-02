@@ -8,7 +8,7 @@ use std::slice;
 
 use rustls_pki_types::CertificateDer;
 
-use crate::revocation::{self, Index, RevocationCheckInput, RevocationStatus};
+use crate::revocation::{self, RevocationCheckInput, RevocationStatus, Store};
 use crate::{Config, ConfigPath, Error};
 
 /// Check the revocation status of a certificate.
@@ -47,12 +47,8 @@ pub unsafe extern "C" fn upki_check_revocation(
             Err(err) => return Error::Revocation(err).into(),
         };
 
-        let mut index = match Index::from_cache(config) {
-            Ok(index) => index,
-            Err(err) => return Error::Revocation(err).into(),
-        };
-
-        match index.check(&input) {
+        let store = Store::from_config(config);
+        match store.check(&input) {
             Ok(status) => match status {
                 RevocationStatus::NotCoveredByRevocationData => {
                     upki_result::UPKI_REVOCATION_NOT_COVERED
@@ -145,6 +141,7 @@ pub struct upki_certificate_der {
 ///
 /// Values 0-15 indicate success (with specific status information).
 /// Values 16 and above indicate errors.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub enum upki_result {
     /// Operation succeeded.
@@ -178,42 +175,112 @@ pub enum upki_result {
     UPKI_ERR_NO_HOME_DIR = 36,
 
     // Errors from upki::revocation::Error
-    /// Failed to create a directory.
-    UPKI_ERR_REVOCATION_CREATE_DIR = 64,
-    /// Failed to write a file.
-    UPKI_ERR_REVOCATION_FILE_WRITE = 65,
     /// Failed to decode a file.
-    UPKI_ERR_REVOCATION_FILE_DECODE = 66,
+    UPKI_ERR_REVOCATION_FILE_DECODE = 64,
     /// Failed to read a file.
-    UPKI_ERR_REVOCATION_FILE_READ = 67,
-    /// A downloaded file did not match the expected hash.
-    UPKI_ERR_REVOCATION_HASH_MISMATCH = 68,
-    /// Failed to fetch a file over HTTP.
-    UPKI_ERR_REVOCATION_HTTP_FETCH = 69,
+    UPKI_ERR_REVOCATION_FILE_READ = 65,
     /// Invalid base64 encoding.
-    UPKI_ERR_REVOCATION_INVALID_BASE64 = 70,
+    UPKI_ERR_REVOCATION_INVALID_BASE64 = 66,
     /// The end-entity certificate was invalid.
-    UPKI_ERR_REVOCATION_INVALID_END_ENTITY_CERT = 71,
+    UPKI_ERR_REVOCATION_INVALID_END_ENTITY_CERT = 67,
     /// An intermediate certificate was invalid.
-    UPKI_ERR_REVOCATION_INVALID_INTERMEDIATE_CERT = 72,
+    UPKI_ERR_REVOCATION_INVALID_INTERMEDIATE_CERT = 68,
     /// A base64-decoded value did not have the expected length.
-    UPKI_ERR_REVOCATION_INVALID_LENGTH = 73,
+    UPKI_ERR_REVOCATION_INVALID_LENGTH = 69,
     /// Invalid SCT encoding.
-    UPKI_ERR_REVOCATION_INVALID_SCT_ENCODING = 74,
+    UPKI_ERR_REVOCATION_INVALID_SCT_ENCODING = 70,
     /// An SCT in the end-entity certificate could not be parsed.
-    UPKI_ERR_REVOCATION_INVALID_SCT_IN_CERT = 75,
+    UPKI_ERR_REVOCATION_INVALID_SCT_IN_CERT = 71,
     /// A timestamp could not be parsed.
-    UPKI_ERR_REVOCATION_INVALID_TIMESTAMP = 76,
-    /// Failed to encode a manifest file.
-    UPKI_ERR_REVOCATION_MANIFEST_ENCODE = 77,
+    UPKI_ERR_REVOCATION_INVALID_TIMESTAMP = 72,
     /// No issuer found for the end-entity certificate.
-    UPKI_ERR_REVOCATION_NO_ISSUER = 78,
-    /// Cache is outdated.
-    UPKI_ERR_REVOCATION_OUTDATED = 79,
-    /// Failed to remove a file.
-    UPKI_ERR_REVOCATION_REMOVE_FILE = 80,
+    UPKI_ERR_REVOCATION_NO_ISSUER = 73,
     /// Certificate chain must contain at least 2 certificates.
-    UPKI_ERR_REVOCATION_TOO_FEW_CERTS = 81,
+    UPKI_ERR_REVOCATION_TOO_FEW_CERTS = 74,
+    /// Failed to decode the index file.
+    UPKI_ERR_REVOCATION_INDEX_DECODE = 75,
+    /// No revocation data is present in the cache.
+    UPKI_ERR_REVOCATION_NO_DATA = 76,
+}
+
+impl upki_result {
+    /// Convert an error into a static C string
+    pub const fn c_str(&self) -> &'static CStr {
+        match self {
+            Self::UPKI_OK => c"operation succeeded",
+            Self::UPKI_REVOCATION_NOT_COVERED => {
+                c"the certificate is not covered by the revocation data"
+            }
+            Self::UPKI_REVOCATION_REVOKED => c"the certificate has been revoked",
+            Self::UPKI_REVOCATION_NOT_REVOKED => c"the certificate is not revoked",
+            Self::UPKI_ERR_NULL_POINTER => {
+                c"a null pointer was passed where a valid pointer was required"
+            }
+            Self::UPKI_ERR_CONFIG_PATH => c"the config path is not valid utf-8",
+            Self::UPKI_ERR_UNKNOWN => c"an unknown error variant was added to the library",
+            Self::UPKI_ERR_PANICKED => c"an unexpected panic occurred in the library",
+            Self::UPKI_ERR_CONFIG_DECODE => c"failed to decode configuration file",
+            Self::UPKI_ERR_CONFIG_READ => c"failed to read configuration file",
+            Self::UPKI_ERR_NO_CACHE_DIR => c"no cache directory could be found",
+            Self::UPKI_ERR_NO_CONFIG_DIR => c"no configuration directory could be found",
+            Self::UPKI_ERR_NO_HOME_DIR => c"the user's home directory could not be determined",
+            Self::UPKI_ERR_REVOCATION_FILE_DECODE => c"failed to decode a file",
+            Self::UPKI_ERR_REVOCATION_FILE_READ => c"failed to read a file",
+            Self::UPKI_ERR_REVOCATION_INVALID_BASE64 => c"invalid base64 encoding",
+            Self::UPKI_ERR_REVOCATION_INVALID_END_ENTITY_CERT => {
+                c"the end-entity certificate was invalid"
+            }
+            Self::UPKI_ERR_REVOCATION_INVALID_INTERMEDIATE_CERT => {
+                c"an intermediate certificate was invalid"
+            }
+            Self::UPKI_ERR_REVOCATION_INVALID_LENGTH => {
+                c"a base64-decoded value did not have the expected length"
+            }
+            Self::UPKI_ERR_REVOCATION_INVALID_SCT_ENCODING => c"invalid sct encoding",
+            Self::UPKI_ERR_REVOCATION_INVALID_SCT_IN_CERT => {
+                c"an sct in the end-entity certificate could not be parsed"
+            }
+            Self::UPKI_ERR_REVOCATION_INVALID_TIMESTAMP => c"a timestamp could not be parsed",
+            Self::UPKI_ERR_REVOCATION_NO_ISSUER => {
+                c"no issuer found for the end-entity certificate"
+            }
+            Self::UPKI_ERR_REVOCATION_TOO_FEW_CERTS => {
+                c"certificate chain must contain at least 2 certificates"
+            }
+            Self::UPKI_ERR_REVOCATION_INDEX_DECODE => c"failed to decode the index file",
+            Self::UPKI_ERR_REVOCATION_NO_DATA => c"no revocation data is present in the cache",
+        }
+    }
+
+    /// All known error values.
+    pub const ALL: &[Self] = &[
+        Self::UPKI_OK,
+        Self::UPKI_REVOCATION_NOT_COVERED,
+        Self::UPKI_REVOCATION_REVOKED,
+        Self::UPKI_REVOCATION_NOT_REVOKED,
+        Self::UPKI_ERR_NULL_POINTER,
+        Self::UPKI_ERR_CONFIG_PATH,
+        Self::UPKI_ERR_UNKNOWN,
+        Self::UPKI_ERR_PANICKED,
+        Self::UPKI_ERR_CONFIG_DECODE,
+        Self::UPKI_ERR_CONFIG_READ,
+        Self::UPKI_ERR_NO_CACHE_DIR,
+        Self::UPKI_ERR_NO_CONFIG_DIR,
+        Self::UPKI_ERR_NO_HOME_DIR,
+        Self::UPKI_ERR_REVOCATION_FILE_DECODE,
+        Self::UPKI_ERR_REVOCATION_FILE_READ,
+        Self::UPKI_ERR_REVOCATION_INVALID_BASE64,
+        Self::UPKI_ERR_REVOCATION_INVALID_END_ENTITY_CERT,
+        Self::UPKI_ERR_REVOCATION_INVALID_INTERMEDIATE_CERT,
+        Self::UPKI_ERR_REVOCATION_INVALID_LENGTH,
+        Self::UPKI_ERR_REVOCATION_INVALID_SCT_ENCODING,
+        Self::UPKI_ERR_REVOCATION_INVALID_SCT_IN_CERT,
+        Self::UPKI_ERR_REVOCATION_INVALID_TIMESTAMP,
+        Self::UPKI_ERR_REVOCATION_NO_ISSUER,
+        Self::UPKI_ERR_REVOCATION_TOO_FEW_CERTS,
+        Self::UPKI_ERR_REVOCATION_INDEX_DECODE,
+        Self::UPKI_ERR_REVOCATION_NO_DATA,
+    ];
 }
 
 impl From<Error> for upki_result {
@@ -224,24 +291,13 @@ impl From<Error> for upki_result {
             Error::NoCacheDirectoryFound => Self::UPKI_ERR_NO_CACHE_DIR,
             Error::NoConfigDirectoryFound => Self::UPKI_ERR_NO_CONFIG_DIR,
             Error::NoValidHomeDirectory => Self::UPKI_ERR_NO_HOME_DIR,
-            Error::Revocation(revocation::Error::CreateDirectory { .. }) => {
-                Self::UPKI_ERR_REVOCATION_CREATE_DIR
-            }
-            Error::Revocation(revocation::Error::FileWrite { .. }) => {
-                Self::UPKI_ERR_REVOCATION_FILE_WRITE
-            }
             Error::Revocation(revocation::Error::FileDecode { .. }) => {
                 Self::UPKI_ERR_REVOCATION_FILE_DECODE
             }
             Error::Revocation(revocation::Error::FileRead { .. }) => {
                 Self::UPKI_ERR_REVOCATION_FILE_READ
             }
-            Error::Revocation(revocation::Error::HashMismatch(_)) => {
-                Self::UPKI_ERR_REVOCATION_HASH_MISMATCH
-            }
-            Error::Revocation(revocation::Error::HttpFetch { .. }) => {
-                Self::UPKI_ERR_REVOCATION_HTTP_FETCH
-            }
+            Error::Revocation(revocation::Error::FilenameTooLong { .. }) => Self::UPKI_ERR_UNKNOWN,
             Error::Revocation(revocation::Error::InvalidBase64 { .. }) => {
                 Self::UPKI_ERR_REVOCATION_INVALID_BASE64
             }
@@ -263,18 +319,16 @@ impl From<Error> for upki_result {
             Error::Revocation(revocation::Error::InvalidTimestamp { .. }) => {
                 Self::UPKI_ERR_REVOCATION_INVALID_TIMESTAMP
             }
-            Error::Revocation(revocation::Error::ManifestEncode { .. }) => {
-                Self::UPKI_ERR_REVOCATION_MANIFEST_ENCODE
-            }
             Error::Revocation(revocation::Error::NoIssuer) => Self::UPKI_ERR_REVOCATION_NO_ISSUER,
-            Error::Revocation(revocation::Error::Outdated(_)) => Self::UPKI_ERR_REVOCATION_OUTDATED,
-            Error::Revocation(revocation::Error::RemoveFile { .. }) => {
-                Self::UPKI_ERR_REVOCATION_REMOVE_FILE
-            }
             Error::Revocation(revocation::Error::TooFewCertificates) => {
                 Self::UPKI_ERR_REVOCATION_TOO_FEW_CERTS
             }
-            _ => Self::UPKI_ERR_UNKNOWN,
+            Error::Revocation(revocation::Error::IndexDecode(_)) => {
+                Self::UPKI_ERR_REVOCATION_INDEX_DECODE
+            }
+            Error::Revocation(revocation::Error::NoData { .. }) => {
+                Self::UPKI_ERR_REVOCATION_NO_DATA
+            }
         }
     }
 }

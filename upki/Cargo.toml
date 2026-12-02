@@ -1,11 +1,10 @@
 [package]
 name = "upki"
-version = "1.0.0-beta.3" # Sync with `dist-packages/libupki/dist.toml`
+version = "1.0.4" # Sync with `dist-packages/libupki/dist.toml`
 rust-version.workspace = true
 edition.workspace = true
 repository.workspace = true
 license.workspace = true
-readme = "README.md"
 description = "Platform-independent browser-grade certificate infrastructure"
 
 [features]
@@ -13,20 +12,21 @@ default = []
 capi = []
 fetch = ["reqwest/default-tls", "__fetch"]
 fetch-native-tls = ["reqwest/native-tls", "__fetch"]
-__fetch = ["dep:reqwest", "dep:serde_json", "dep:tempfile"]
+__fetch = ["dep:jiff", "dep:reqwest", "dep:serde_json", "dep:tempfile", "dep:tokio"]
 
 [dependencies]
 base64.workspace = true
-chrono.workspace = true
 clubcard-crlite.workspace = true
 directories.workspace = true
 hex.workspace = true
+jiff = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 rustls-pki-types.workspace = true
 rustls-webpki.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["time"], optional = true }
 toml.workspace = true
 tracing.workspace = true
 

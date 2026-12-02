@@ -1,14 +1,16 @@
 [package]
 name = "upki-mirror"
-version = "0.1.0"
+version = "0.2.0"
 license.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+description = "Tools for mirroring upki certificate and revocation data"
 
 [dependencies]
 aws-lc-rs.workspace = true
 clap.workspace = true
+clubcard-crlite.workspace = true
 csv.workspace = true
 eyre.workspace = true
 hex.workspace = true
@@ -17,7 +19,13 @@ rustls-pki-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
-upki = { path = "../upki" }
+upki = { version = "1.0.0", path = "../upki" }
+
+[dev-dependencies]
+base64.workspace = true
+clubcard.workspace = true
+clubcard-crlite = { workspace = true, features = ["builder"] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

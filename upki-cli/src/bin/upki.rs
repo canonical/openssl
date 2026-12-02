@@ -1,6 +1,7 @@
 //! upki command-line entrypoint.
 
-use std::io::{BufReader, stdin};
+use std::env;
+use std::io::{BufReader, IsTerminal, stderr, stdin};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -8,26 +9,36 @@ use clap::{Parser, Subcommand};
 use eyre::{Context, Report};
 use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject;
+use tracing::info;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use upki::revocation::{Index, RevocationCheckInput};
 #[cfg(feature = "__fetch")]
-use upki::revocation::{Manifest, fetch};
+use upki::fetch;
+use upki::revocation::{RevocationCheckInput, Store};
 use upki::{Config, ConfigPath};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<ExitCode, Report> {
     let args = Args::parse();
     tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer().compact())
+        .with(
+            tracing_subscriber::fmt::layer()
+                .compact()
+                .with_ansi(match env::var_os("NO_COLOR") {
+                    Some(val) => !val.is_empty(),
+                    None => stderr().is_terminal(),
+                })
+                .with_writer(stderr)
+                .without_time(),
+        )
         .with(
             EnvFilter::builder()
                 .with_default_directive(
                     match args.verbose {
                         true => LevelFilter::TRACE,
-                        false => LevelFilter::ERROR,
+                        false => LevelFilter::INFO,
                     }
                     .into(),
                 )
@@ -38,6 +49,11 @@ async fn main() -> Result<ExitCode, Report> {
     let config_path =
         ConfigPath::new(args.config_file).wrap_err("cannot find configuration path")?;
 
+    match config_path.as_ref().exists() {
+        true => info!(path = %config_path.as_ref().display(), "using configuration"),
+        false => info!("no configuration found, using defaults"),
+    }
+
     if let Command::ShowConfigPath = args.command {
         println!("{}", config_path.as_ref().display());
         return Ok(ExitCode::SUCCESS);
@@ -47,9 +63,16 @@ async fn main() -> Result<ExitCode, Report> {
 
     Ok(match args.command {
         #[cfg(feature = "__fetch")]
-        Command::Fetch { dry_run } => fetch(dry_run, &config).await?,
+        Command::Fetch { dry_run } => {
+            info!(cache = %config.cache_dir.display(), "fetching updates");
+            fetch(dry_run, &config).await?;
+            ExitCode::SUCCESS
+        }
         #[cfg(feature = "__fetch")]
-        Command::Verify => Manifest::from_config(&config)?.verify(&config)?,
+        Command::Verify => {
+            Store::from_config(&config).verify()?;
+            ExitCode::SUCCESS
+        }
         Command::ShowConfigPath => unreachable!(),
         Command::ShowConfig => {
             print!(
@@ -66,7 +89,7 @@ async fn main() -> Result<ExitCode, Report> {
             }
 
             let input = RevocationCheckInput::from_certificates(&certs)?;
-            Index::from_cache(&config)?
+            Store::from_config(&config)
                 .check(&input)?
                 .to_cli()
         }

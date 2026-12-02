@@ -6,6 +6,11 @@ on:
       - main
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # keep a baseline for every commit on main
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -27,6 +32,10 @@ jobs:
         with:
           toolchain: stable
 
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Install cargo-binstall
         uses: cargo-bins/cargo-binstall@main
 
@@ -46,7 +55,7 @@ jobs:
         run: cargo codspeed build -p revoke-test --features __bench_codspeed
 
       - name: Run benchmarks
-        uses: CodSpeedHQ/action@v4.18.5
+        uses: CodSpeedHQ/action@v5.6.3
         with:
           run: cargo codspeed run
           mode: simulation

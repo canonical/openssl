@@ -11,7 +11,8 @@ on:
   pull_request:
   merge_group:
   schedule:
-    - cron: "0 18 * * *"
+    # Offset from mirror.yml's deploys, which make upki.rustls.dev return 503s
+    - cron: "54 21 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -51,6 +52,10 @@ jobs:
         with:
           toolchain: ${{ matrix.rustc }}
 
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Install cargo-c
         uses: taiki-e/cache-cargo-install-action@v3
         with:
@@ -67,7 +72,7 @@ jobs:
         run: cargo test --locked -p upki -p rustls-upki -p upki-cli -p upki-mirror -p revoke-test
       - name: Run tests (debug, Windows) # Skip upki-openssl on Windows because it requires OpenSSL to be installed
         if: matrix.os == 'windows-latest'
-        run: cargo test -p revoke-test -p rustls-upki -p upki
+        run: cargo test --locked -p revoke-test -p rustls-upki -p upki
       - name: Without features
         run: cargo check --locked -p upki --no-default-features
       - name: CLI without features
@@ -81,8 +86,12 @@ jobs:
         if: runner.os != 'Windows'
         run: cargo cbuild --locked -p upki-openssl
 
-      - name: Run system tests (release)
-        run: cargo test --locked --release --test system_tests -- --ignored --nocapture
+      - name: Run system tests # Select the same packages as the debug tests, so their build is reused
+        if: matrix.os != 'windows-latest'
+        run: cargo test --locked -p upki -p rustls-upki -p upki-cli -p upki-mirror -p revoke-test --test system_tests -- --ignored --nocapture
+      - name: Run system tests (Windows)
+        if: matrix.os == 'windows-latest'
+        run: cargo test --locked -p revoke-test -p rustls-upki -p upki --test system_tests -- --ignored --nocapture
 
   ffi-example:
     runs-on: ubuntu-latest
@@ -129,3 +138,25 @@ jobs:
 
       - name: Check MSRV
         run: cargo check --locked --all-features -p upki -p rustls-upki -p upki-openssl -p upki-cli
+
+  test-32-bit: # check for overflow issues
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: i686-unknown-linux-gnu
+
+      - name: Install i686 cross toolchain
+        uses: taiki-e/setup-cross-toolchain-action@v1
+        with:
+          target: i686-unknown-linux-gnu
+
+      - name: Run tests (32-bit)
+        run: cargo test --locked -p upki

@@ -15,7 +15,7 @@ fetch-url = "https://example.com/"
 `cache-dir` points `upki` at where to find its data files.  These should be
 durable, but losing them only means more network traffic on the next `upki fetch` run.
 
-`[revocation].fetch-url` is a HTTPS webserver where the data files should be made
+`[revocation].fetch-url` is an HTTPS webserver where the data files should be made
 available.  Notes on this:
 
 - `upki` does not communicate with any server other than the configured one.
@@ -37,6 +37,12 @@ Running `upki fetch` when there is nothing to do downloads a ~1.5KB JSON file.
 This is usually very fast.
 
 Running `upki fetch` when the cache is empty downloads up to ~10MB of data.
+
+Reference systemd units are provided in [`admin/systemd`](admin/systemd). They
+run the fetcher as an unprivileged `upki` user, create the cache with mode
+`0755`, and explicitly use `UMask=0022`. Install the service and timer in the
+distribution's system unit directory, install `upki.sysusers` through
+systemd-sysusers, and enable `upki-fetch.timer`.
 
 # Packaging checklist
 

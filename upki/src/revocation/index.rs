@@ -1,21 +1,23 @@
 use core::cmp::Ordering;
+#[cfg(feature = "__fetch")]
+use core::error::Error as StdError;
 use core::{fmt, str};
 #[cfg(feature = "__fetch")]
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom};
-#[cfg(feature = "__fetch")]
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
-use std::path::PathBuf;
 
 #[cfg(feature = "__fetch")]
 use clubcard_crlite::TimestampInterval;
 use clubcard_crlite::{CRLiteClubcard, CRLiteStatus, LogId, Timestamp};
 
-#[cfg(feature = "__fetch")]
-use super::Manifest;
 use super::{Error, RevocationCheckInput, RevocationStatus};
-use crate::Config;
+use crate::data::MAX_FILENAME_LEN;
+#[cfg(feature = "__fetch")]
+use crate::data::Manifest;
+#[cfg(feature = "__fetch")]
+use crate::fetch::PostProcess;
 
 /// Binary-encoded index of universe metadata for all filters in a manifest.
 ///
@@ -53,8 +55,7 @@ use crate::Config;
 /// "upkiidx1".
 ///
 /// This type stores a [`File`] for on-demand reading of entry sections.
-pub struct Index {
-    cache_dir: PathBuf,
+pub(crate) struct Index {
     num_filenames: usize,
     num_logs: usize,
     logs_offset: usize,
@@ -70,13 +71,20 @@ impl Index {
     ///
     /// Only the header (filename table and log-ID directory) is loaded into memory.
     /// Entry sections are read on demand during [`check`](Self::check) via seeking.
-    pub fn from_cache(config: &Config) -> Result<Self, Error> {
-        let cache_dir = config.revocation_cache_dir();
+    pub(super) fn from_path(cache_dir: &Path) -> Result<Self, Error> {
         let index_path = cache_dir.join(INDEX_BIN);
-        let mut file = File::open(&index_path).map_err(|error| Error::FileRead {
-            error,
-            path: Some(index_path.clone()),
-        })?;
+        let mut file = match File::open(&index_path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(Error::NoData { path: index_path });
+            }
+            Err(error) => {
+                return Err(Error::FileRead {
+                    error,
+                    path: Some(index_path),
+                });
+            }
+        };
 
         // Read 1: magic, determining the version-dependent header and entry sizes
         let mut magic = [0u8; 8];
@@ -103,8 +111,16 @@ impl Index {
         let num_logs = u32::read_be(&mut data)? as usize;
 
         // Read 3: filename table + log table
-        let logs_offset = num_filenames * FILENAME_SIZE;
-        let tables_len = logs_offset + num_logs * LOG_DIR_ENTRY_SIZE;
+        // `num_filenames` is at most `u16::MAX`, so this cannot overflow even on 32-bit targets.
+        let logs_offset = num_filenames * MAX_FILENAME_LEN;
+
+        let Some(logs_size) = num_logs.checked_mul(LOG_DIR_ENTRY_SIZE) else {
+            return Err(Error::IndexDecode("log table size overflow".into()));
+        };
+
+        let Some(tables_len) = logs_offset.checked_add(logs_size) else {
+            return Err(Error::IndexDecode("table size overflow".into()));
+        };
 
         // A corrupt `num_log_ids` could demand an unreasonable sized allocation. Cap the table
         // allocation to the file's overall size.
@@ -115,7 +131,12 @@ impl Index {
                 path: Some(index_path),
             })?
             .len();
-        if (header_size + tables_len) as u64 > file_len {
+
+        let Some(tables_end) = header_size.checked_add(tables_len) else {
+            return Err(Error::IndexDecode("table end overflow".into()));
+        };
+
+        if tables_end as u64 > file_len {
             return Err(Error::IndexDecode("index tables truncated".into()));
         }
 
@@ -124,7 +145,6 @@ impl Index {
             .map_err(|e| Error::IndexDecode(Box::new(e)))?;
 
         Ok(Self {
-            cache_dir,
             num_filenames,
             num_logs,
             logs_offset,
@@ -134,38 +154,62 @@ impl Index {
         })
     }
 
-    /// Build index bytes by reading filter files from `dir` and extracting universe metadata.
-    ///
-    /// Returns `None` if any filter file cannot be read or decoded.
+    /// Verify that the index and its filters match `manifest`.
     #[cfg(feature = "__fetch")]
-    pub(super) fn write(manifest: &Manifest, dir: &Path) -> Option<Vec<u8>> {
+    pub(super) fn verify(manifest: &Manifest, cache_dir: &Path) -> Result<(), Error> {
+        let index = Self::from_path(cache_dir)?;
+        let filenames = (0..index.num_filenames)
+            .map(|index_number| index.filename(index_number))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        if !filenames.iter().copied().eq(manifest
+            .files
+            .iter()
+            .map(|file| file.filename.as_str()))
+        {
+            return Err(Error::IndexDecode(
+                "index filenames do not match manifest".into(),
+            ));
+        }
+
+        for filename in filenames {
+            let path = cache_dir.join(filename);
+            let bytes = fs::read(&path).map_err(|error| Error::FileRead {
+                error,
+                path: Some(path.clone()),
+            })?;
+            CRLiteClubcard::from_bytes(&bytes).map_err(|error| Error::FileDecode {
+                error: format!("cannot decode CRLite filter: {error:?}").into(),
+                path: Some(path),
+            })?;
+        }
+
+        Ok(())
+    }
+
+    /// Build index bytes by reading filter files from `dir` and extracting universe metadata.
+    #[cfg(feature = "__fetch")]
+    pub(crate) fn write(manifest: &Manifest, dir: &Path) -> Result<Vec<u8>, Error> {
         let mut by_log_id: BTreeMap<LogId, Vec<(u16, TimestampInterval)>> = BTreeMap::new();
 
         for (filter_idx, filter) in manifest.files.iter().enumerate() {
-            if filter.filename.len() > FILENAME_SIZE {
-                tracing::warn!(
-                    "skipping index: filename {:?} exceeds {FILENAME_SIZE} bytes",
-                    filter.filename
-                );
-                return None;
+            if filter.filename.len() > MAX_FILENAME_LEN {
+                return Err(Error::FilenameTooLong {
+                    actual: filter.filename.len(),
+                    maximum: MAX_FILENAME_LEN,
+                });
             }
 
             let path = dir.join(&filter.filename);
-            let bytes = match fs::read(&path) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    tracing::warn!("skipping index: cannot read {path:?}: {error}");
-                    return None;
-                }
-            };
-
-            let clubcard = match CRLiteClubcard::from_bytes(&bytes) {
-                Ok(c) => c,
-                Err(error) => {
-                    tracing::warn!("skipping index: cannot decode {path:?}: {error:?}");
-                    return None;
-                }
-            };
+            let bytes = fs::read(&path).map_err(|error| Error::FileRead {
+                error,
+                path: Some(path.clone()),
+            })?;
+            let clubcard =
+                CRLiteClubcard::from_bytes(&bytes).map_err(|error| Error::FileDecode {
+                    error: Box::new(error),
+                    path: Some(path),
+                })?;
 
             for (log_id, interval) in clubcard.universe().iter() {
                 by_log_id
@@ -177,7 +221,7 @@ impl Index {
 
         // Compute header size to determine entry section offsets
         let header_size = HEADER_SIZE_V1
-            + manifest.files.len() * FILENAME_SIZE
+            + manifest.files.len() * MAX_FILENAME_LEN
             + by_log_id.len() * LOG_DIR_ENTRY_SIZE;
 
         // Write header
@@ -189,7 +233,7 @@ impl Index {
         // Write filename table (fixed 32-byte slots, NULL-padded)
         for filter in &manifest.files {
             let filename = filter.filename.as_bytes();
-            let mut slot = [0u8; FILENAME_SIZE];
+            let mut slot = [0u8; MAX_FILENAME_LEN];
             slot[..filename.len()].copy_from_slice(filename);
             buf.extend_from_slice(&slot);
         }
@@ -218,7 +262,7 @@ impl Index {
             }
         }
 
-        Some(buf)
+        Ok(buf)
     }
 
     /// Perform a revocation check using the index.
@@ -227,7 +271,11 @@ impl Index {
     /// the index file to read only those entries. Loads matching filter files and queries
     /// them for the certificate's revocation status. Each distinct filter file is read and
     /// parsed at most once per check.
-    pub fn check(&mut self, input: &RevocationCheckInput) -> Result<RevocationStatus, Error> {
+    pub(super) fn check(
+        &mut self,
+        input: &RevocationCheckInput,
+        cache_dir: &Path,
+    ) -> Result<RevocationStatus, Error> {
         let key = input.key();
         let dir_data = &self.tables[self.logs_offset..];
         let mut maybe_good = false;
@@ -288,7 +336,7 @@ impl Index {
                 }
                 seen[filter_index] = true;
 
-                let path = self.cache_dir.join(filename);
+                let path = cache_dir.join(filename);
                 let bytes = match fs::read(&path) {
                     Ok(bytes) => bytes,
                     Err(error) => {
@@ -301,7 +349,7 @@ impl Index {
 
                 let filter =
                     CRLiteClubcard::from_bytes(&bytes).map_err(|error| Error::FileDecode {
-                        error: format!("cannot decode crlite filter: {error:?}").into(),
+                        error: format!("cannot decode CRLite filter: {error:?}").into(),
                         path: Some(path),
                     })?;
 
@@ -334,20 +382,38 @@ impl Index {
             return Err(Error::IndexDecode("filter index out of bounds".into()));
         }
 
-        let start = index * FILENAME_SIZE;
-        let slot = &self.tables[start..start + FILENAME_SIZE];
+        let start = index * MAX_FILENAME_LEN;
+        let slot = &self.tables[start..start + MAX_FILENAME_LEN];
         let end = slot
             .iter()
             .position(|&b| b == 0)
-            .unwrap_or(FILENAME_SIZE);
+            .unwrap_or(MAX_FILENAME_LEN);
         str::from_utf8(&slot[..end]).map_err(|e| Error::IndexDecode(Box::new(e)))
+    }
+}
+
+/// Builds an [`Index`] of the filters in a revocation cache directory.
+#[cfg(feature = "__fetch")]
+pub(crate) struct RevocationIndexer;
+
+#[cfg(feature = "__fetch")]
+impl PostProcess for RevocationIndexer {
+    fn build(
+        &self,
+        manifest: &Manifest,
+        local_dir: &Path,
+    ) -> Result<Vec<u8>, Box<dyn StdError + Send + Sync>> {
+        Index::write(manifest, local_dir).map_err(Into::into)
+    }
+
+    fn file_name(&self) -> &'static str {
+        INDEX_BIN
     }
 }
 
 impl fmt::Debug for Index {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
-            cache_dir,
             num_filenames,
             num_logs,
             logs_offset,
@@ -357,7 +423,6 @@ impl fmt::Debug for Index {
         } = self;
 
         f.debug_struct("Index")
-            .field("cache_dir", cache_dir)
             .field("filenames", num_filenames)
             .field("num_logs", num_logs)
             .field("logs_offset", logs_offset)
@@ -405,12 +470,11 @@ trait FromBeBytes<const N: usize>: Sized {
 
 const HEADER_SIZE_V1: usize = 8 + 2 + 4;
 const HEADER_SIZE_V0: usize = 8 + 1 + 4;
-const FILENAME_SIZE: usize = 32;
 const LOG_DIR_ENTRY_SIZE: usize = 32 + 8 + 2;
 const ENTRY_SIZE_V1: usize = 2 + 8 + 8;
 const ENTRY_SIZE_V0: usize = 1 + 8 + 8;
 
-pub(super) const INDEX_BIN: &str = "index.bin";
+pub(crate) const INDEX_BIN: &str = "index.bin";
 const INDEX_MAGIC_V1: &[u8; 8] = b"upkiidx1";
 const INDEX_MAGIC_V0: &[u8; 8] = b"upkiidx0";
 
@@ -426,17 +490,16 @@ mod tests {
     use clubcard_crlite::{CRLiteClubcard, CRLiteCoverage, CRLiteQuery, Encoding};
 
     use super::*;
-    use crate::revocation::{CertSerial, CtTimestamp, IssuerSpkiHash, RevocationConfig};
+    use crate::revocation::{CertSerial, CtTimestamp, IssuerSpkiHash};
 
     #[test]
     fn check_empty_index() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         write_file(dir.path(), INDEX_BIN, &build_index(&[]));
         assert_eq!(
-            Index::from_cache(&config)
+            Index::from_path(dir.path())
                 .unwrap()
-                .check(&test_input())
+                .check(&test_input(), dir.path())
                 .unwrap(),
             RevocationStatus::NotCoveredByRevocationData,
         );
@@ -445,14 +508,13 @@ mod tests {
     #[test]
     fn check_no_matching_log_id() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         // Input has log_id [0xbb; 32], index has [0xcc; 32]
         let data = build_index(&[("test.filter", &[([0xcc; 32], 500, 1500)])]);
         write_file(dir.path(), INDEX_BIN, &data);
         assert_eq!(
-            Index::from_cache(&config)
+            Index::from_path(dir.path())
                 .unwrap()
-                .check(&test_input())
+                .check(&test_input(), dir.path())
                 .unwrap(),
             RevocationStatus::NotCoveredByRevocationData,
         );
@@ -461,14 +523,13 @@ mod tests {
     #[test]
     fn check_no_matching_timestamp_range() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         // Input has timestamp 1000, index range is 2000..3000
         let data = build_index(&[("test.filter", &[([0xbb; 32], 2000, 3000)])]);
         write_file(dir.path(), INDEX_BIN, &data);
         assert_eq!(
-            Index::from_cache(&config)
+            Index::from_path(dir.path())
                 .unwrap()
-                .check(&test_input())
+                .check(&test_input(), dir.path())
                 .unwrap(),
             RevocationStatus::NotCoveredByRevocationData,
         );
@@ -477,59 +538,156 @@ mod tests {
     #[test]
     fn invalid_magic() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         write_file(dir.path(), INDEX_BIN, b"wrongmag\x00\x00\x00\x00\x00");
-        let err = Index::from_cache(&config).unwrap_err();
+        let err = Index::from_path(dir.path()).unwrap_err();
         assert!(matches!(err, Error::IndexDecode(_)));
     }
 
     #[test]
     fn truncated_after_magic() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         write_file(dir.path(), INDEX_BIN, INDEX_MAGIC_V1);
-        let err = Index::from_cache(&config).unwrap_err();
+        let err = Index::from_path(dir.path()).unwrap_err();
         assert!(matches!(err, Error::IndexDecode(_)));
     }
 
     #[test]
     fn truncated_before_magic() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         write_file(dir.path(), INDEX_BIN, b"upki");
-        let err = Index::from_cache(&config).unwrap_err();
+        let err = Index::from_path(dir.path()).unwrap_err();
         assert!(matches!(err, Error::IndexDecode(_)));
     }
 
     // A valid header whose counts imply tables far larger than the file must be
-    // rejected before the table allocation is made.
+    // rejected before the table allocation is made. On 32-bit targets, the log
+    // table size does not even fit in `usize`.
     #[test]
     fn oversized_table_counts() {
+        let err = header_only_index_error(u16::MAX, u32::MAX);
+        assert_index_decode(&err, "log table size overflow", "index tables truncated");
+    }
+
+    // The log table size fits in `usize` on 32-bit targets, but adding the
+    // filename table size overflows.
+    #[test]
+    fn table_sum_overflow() {
+        let err = header_only_index_error(u16::MAX, 102_261_126);
+        assert_index_decode(&err, "table size overflow", "index tables truncated");
+    }
+
+    // The combined table size fits in `usize` on 32-bit targets, but adding
+    // the header size overflows.
+    #[test]
+    fn table_end_overflow() {
+        let err = header_only_index_error(65_524, 102_211_203);
+        assert_index_decode(&err, "table end overflow", "index tables truncated");
+    }
+
+    /// Assert that `err` is an [`Error::IndexDecode`] with message `narrow` on
+    /// 32-bit targets, where the table sizes overflow `usize`, or `wide` on wider
+    /// targets, where they merely exceed the file size.
+    #[track_caller]
+    fn assert_index_decode(err: &Error, narrow: &str, wide: &str) {
+        let Error::IndexDecode(inner) = err else {
+            panic!("expected IndexDecode error, got {err}");
+        };
+
+        assert_eq!(
+            inner.to_string(),
+            match usize::BITS {
+                32 => narrow,
+                _ => wide,
+            }
+        );
+    }
+
+    /// Write a V1 index consisting of only a header with the given table counts
+    /// and return the resulting decode error.
+    fn header_only_index_error(num_filenames: u16, num_logs: u32) -> Error {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         let mut data = INDEX_MAGIC_V1.to_vec();
-        data.extend_from_slice(&u16::MAX.to_be_bytes());
-        data.extend_from_slice(&u32::MAX.to_be_bytes());
+        data.extend_from_slice(&num_filenames.to_be_bytes());
+        data.extend_from_slice(&num_logs.to_be_bytes());
         write_file(dir.path(), INDEX_BIN, &data);
-        let err = Index::from_cache(&config).unwrap_err();
-        assert!(matches!(err, Error::IndexDecode(_)));
+        Index::from_path(dir.path()).unwrap_err()
     }
 
     #[test]
     fn missing_index() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
-        let err = Index::from_cache(&config).unwrap_err();
-        assert!(matches!(err, Error::FileRead { .. }));
+        let err = Index::from_path(dir.path()).unwrap_err();
+        assert!(matches!(err, Error::NoData { .. }));
+    }
+
+    #[cfg(feature = "__fetch")]
+    #[test]
+    fn write_rejects_filename_too_long() {
+        let dir = tempfile::tempdir().unwrap();
+        let filename = "a".repeat(MAX_FILENAME_LEN + 1);
+        let manifest = Manifest {
+            generated_at: 0,
+            comment: String::new(),
+            files: vec![crate::data::ManifestFile {
+                filename,
+                size: 0,
+                hash: Vec::new(),
+            }],
+        };
+
+        let err = Index::write(&manifest, dir.path()).unwrap_err();
+        assert!(matches!(
+            err,
+            Error::FilenameTooLong {
+                actual,
+                maximum
+            } if actual == MAX_FILENAME_LEN + 1 && maximum == MAX_FILENAME_LEN
+        ));
+    }
+
+    #[cfg(feature = "__fetch")]
+    #[test]
+    fn verify_rejects_index_from_another_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        write_file(dir.path(), INDEX_BIN, &build_index(&[("old.filter", &[])]));
+        let manifest = manifest(&["new.filter"]);
+
+        let err = Index::verify(&manifest, dir.path()).unwrap_err();
+        assert!(matches!(err, Error::IndexDecode(_)));
+    }
+
+    #[cfg(feature = "__fetch")]
+    #[test]
+    fn verify_decodes_every_indexed_filter() {
+        let dir = tempfile::tempdir().unwrap();
+        write_file(dir.path(), INDEX_BIN, &build_index(&[("bad.filter", &[])]));
+        write_file(dir.path(), "bad.filter", b"not a filter");
+
+        let err = Index::verify(&manifest(&["bad.filter"]), dir.path()).unwrap_err();
+        assert!(matches!(err, Error::FileDecode { .. }));
+    }
+
+    #[cfg(feature = "__fetch")]
+    #[test]
+    fn verify_accepts_matching_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let filter = build_filter([0xaa; 32], &[], &[], &[([0xbb; 32], 0, 2000)]);
+        write_file(dir.path(), "good.filter", &filter);
+        write_file(
+            dir.path(),
+            INDEX_BIN,
+            &build_index(&[("good.filter", &[([0xbb; 32], 0, 2000)])]),
+        );
+
+        Index::verify(&manifest(&["good.filter"]), dir.path()).unwrap();
     }
 
     #[test]
     fn check_single_filter_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         // The filter enrolls our issuer and revokes our serial for log [0xbb; 32].
-        let filter = build_filter([0xaa; 32], &[&[1, 2, 3]], &[([0xbb; 32], 0, 2000)]);
+        let filter = build_filter([0xaa; 32], &[SERIAL], &[], &[([0xbb; 32], 0, 2000)]);
         write_file(dir.path(), "f0.filter", &filter);
         write_file(
             dir.path(),
@@ -538,7 +696,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&test_input())?,
+            Index::from_path(dir.path())?.check(&test_input(), dir.path())?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -548,11 +706,15 @@ mod tests {
     #[test]
     fn check_single_filter_not_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         // The filter enrolls our issuer but revokes a different serial, so our
         // serial is definitively not revoked.
-        let filter = build_filter([0xaa; 32], &[&[9, 9, 9]], &[([0xbb; 32], 0, 2000)]);
+        let filter = build_filter(
+            [0xaa; 32],
+            &[&[9, 9, 9]],
+            &[SERIAL],
+            &[([0xbb; 32], 0, 2000)],
+        );
         write_file(dir.path(), "f0.filter", &filter);
         write_file(
             dir.path(),
@@ -561,7 +723,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&test_input())?,
+            Index::from_path(dir.path())?.check(&test_input(), dir.path())?,
             RevocationStatus::NotRevoked,
         );
 
@@ -574,13 +736,12 @@ mod tests {
     #[test]
     fn check_continues_past_not_enrolled_to_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
         // f0 covers log_a but enrolls a different issuer -> NotEnrolled for us.
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 0, 2000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 0, 2000)]);
         // f1 covers log_b and revokes our serial.
-        let f1 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_b, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_b, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -593,7 +754,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -605,12 +769,11 @@ mod tests {
     #[test]
     fn check_continues_past_not_enrolled_to_not_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 0, 2000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 0, 2000)]);
         // f1 enrolls our issuer but revokes a different serial -> not revoked.
-        let f1 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[(log_b, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[SERIAL], &[(log_b, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -623,7 +786,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::NotRevoked,
         );
 
@@ -635,11 +801,10 @@ mod tests {
     #[test]
     fn check_all_filters_not_enrolled() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 0, 2000)]);
-        let f1 = build_filter([0xdd; 32], &[&[8, 8]], &[(log_b, 0, 2000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 0, 2000)]);
+        let f1 = build_filter([0xdd; 32], &[&[8, 8]], &[], &[(log_b, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -652,7 +817,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::NotCoveredByRevocationData,
         );
 
@@ -665,11 +833,10 @@ mod tests {
     #[test]
     fn check_stops_at_first_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
         // f0 covers log_a and revokes our serial.
-        let f0 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_a, 0, 2000)]);
+        let f0 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_a, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(
             dir.path(),
@@ -681,7 +848,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -694,13 +864,12 @@ mod tests {
     #[test]
     fn check_continues_past_not_revoked_to_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
         // f0 enrolls our issuer but revokes a different serial -> not revoked.
-        let f0 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[(log_a, 0, 2000)]);
+        let f0 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[SERIAL], &[(log_a, 0, 2000)]);
         // f1 covers log_b and revokes our serial.
-        let f1 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_b, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_b, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -713,7 +882,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -727,13 +899,12 @@ mod tests {
     #[test]
     fn check_multiple_filters_same_log_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let log_a = [0xb1; 32];
         // f0 covers log_a but enrolls a different issuer -> NotEnrolled for us.
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 0, 2000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 0, 2000)]);
         // f1 also covers log_a and revokes our serial.
-        let f1 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_a, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_a, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -746,7 +917,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000)]))?,
+            Index::from_path(dir.path())?.check(&multi_sct_input(&[(log_a, 1000)]), dir.path())?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -759,12 +930,11 @@ mod tests {
     #[test]
     fn check_multiple_filters_same_log_not_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let log_a = [0xb1; 32];
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 0, 2000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 0, 2000)]);
         // f1 also covers log_a, enrolls our issuer, but revokes a different serial.
-        let f1 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[(log_a, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[SERIAL], &[(log_a, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -777,7 +947,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000)]))?,
+            Index::from_path(dir.path())?.check(&multi_sct_input(&[(log_a, 1000)]), dir.path())?,
             RevocationStatus::NotRevoked,
         );
 
@@ -791,13 +961,12 @@ mod tests {
     #[test]
     fn check_later_timestamp_entry_same_log_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let log_a = [0xb1; 32];
         // f0 covers log_a for 2000..3000, which does not contain the SCT (1000).
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 2000, 3000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 2000, 3000)]);
         // f1 covers log_a for 0..2000, contains the SCT, and revokes our serial.
-        let f1 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_a, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_a, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -810,7 +979,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000)]))?,
+            Index::from_path(dir.path())?.check(&multi_sct_input(&[(log_a, 1000)]), dir.path())?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -823,12 +992,11 @@ mod tests {
     #[test]
     fn check_later_timestamp_entry_same_log_not_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let log_a = [0xb1; 32];
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 2000, 3000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 2000, 3000)]);
         // f1 covers the SCT, enrolls our issuer, but revokes a different serial.
-        let f1 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[(log_a, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[&[9, 9, 9]], &[SERIAL], &[(log_a, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -841,7 +1009,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000)]))?,
+            Index::from_path(dir.path())?.check(&multi_sct_input(&[(log_a, 1000)]), dir.path())?,
             RevocationStatus::NotRevoked,
         );
 
@@ -855,11 +1023,10 @@ mod tests {
     #[test]
     fn check_skips_non_matching_entry_without_loading_filter() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let log_a = [0xb1; 32];
         // f1 covers the SCT and revokes our serial; only its file exists on disk.
-        let f1 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_a, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_a, 0, 2000)]);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
             dir.path(),
@@ -871,7 +1038,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000)]))?,
+            Index::from_path(dir.path())?.check(&multi_sct_input(&[(log_a, 1000)]), dir.path())?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -885,17 +1052,17 @@ mod tests {
     #[test]
     fn check_skips_queried_filter_but_not_later_filters() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
         // f0 covers both logs but enrolls a different issuer -> NotEnrolled for us.
         let f0 = build_filter(
             [0xcc; 32],
             &[&[7, 7]],
+            &[],
             &[(log_a, 0, 2000), (log_b, 0, 2000)],
         );
         // f1 covers log_b and revokes our serial.
-        let f1 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_b, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_b, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -908,7 +1075,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -921,13 +1091,13 @@ mod tests {
     #[test]
     fn check_single_filter_covering_multiple_scts_not_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
         // f0 enrolls our issuer but revokes a different serial -> not revoked.
         let f0 = build_filter(
             [0xaa; 32],
             &[&[9, 9, 9]],
+            &[SERIAL],
             &[(log_a, 0, 2000), (log_b, 0, 2000)],
         );
         write_file(dir.path(), "f0.filter", &f0);
@@ -938,7 +1108,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::NotRevoked,
         );
 
@@ -949,13 +1122,12 @@ mod tests {
     #[test]
     fn check_v0_index_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
         let (log_a, log_b) = ([0xb1; 32], [0xb2; 32]);
         // f0 covers log_a but enrolls a different issuer -> NotEnrolled for us.
-        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[(log_a, 0, 2000)]);
+        let f0 = build_filter([0xcc; 32], &[&[7, 7]], &[], &[(log_a, 0, 2000)]);
         // f1 covers log_b and revokes our serial.
-        let f1 = build_filter([0xaa; 32], &[&[1, 2, 3]], &[(log_b, 0, 2000)]);
+        let f1 = build_filter([0xaa; 32], &[SERIAL], &[], &[(log_b, 0, 2000)]);
         write_file(dir.path(), "f0.filter", &f0);
         write_file(dir.path(), "f1.filter", &f1);
         write_file(
@@ -968,7 +1140,10 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&multi_sct_input(&[(log_a, 1000), (log_b, 1000)]))?,
+            Index::from_path(dir.path())?.check(
+                &multi_sct_input(&[(log_a, 1000), (log_b, 1000)]),
+                dir.path()
+            )?,
             RevocationStatus::CertainlyRevoked,
         );
 
@@ -979,9 +1154,13 @@ mod tests {
     #[test]
     fn check_v0_index_not_revoked() -> Result<(), Box<dyn StdError>> {
         let dir = tempfile::tempdir()?;
-        let config = test_config(dir.path());
 
-        let filter = build_filter([0xaa; 32], &[&[9, 9, 9]], &[([0xbb; 32], 0, 2000)]);
+        let filter = build_filter(
+            [0xaa; 32],
+            &[&[9, 9, 9]],
+            &[SERIAL],
+            &[([0xbb; 32], 0, 2000)],
+        );
         write_file(dir.path(), "f0.filter", &filter);
         write_file(
             dir.path(),
@@ -990,7 +1169,7 @@ mod tests {
         );
 
         assert_eq!(
-            Index::from_cache(&config)?.check(&test_input())?,
+            Index::from_path(dir.path())?.check(&test_input(), dir.path())?,
             RevocationStatus::NotRevoked,
         );
 
@@ -1001,12 +1180,11 @@ mod tests {
     #[test]
     fn check_empty_v0_index() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
         write_file(dir.path(), INDEX_BIN, &build_index_v0(&[]));
         assert_eq!(
-            Index::from_cache(&config)
+            Index::from_path(dir.path())
                 .unwrap()
-                .check(&test_input())
+                .check(&test_input(), dir.path())
                 .unwrap(),
             RevocationStatus::NotCoveredByRevocationData,
         );
@@ -1016,7 +1194,6 @@ mod tests {
     #[test]
     fn check_filter_index_out_of_bounds() {
         let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
 
         let mut data = build_index(&[("f0.filter", &[([0xbb; 32], 0, 2000)])]);
         // Overwrite the sole entry's filter_index (first two bytes of the entry
@@ -1025,9 +1202,9 @@ mod tests {
         data[entry_offset..entry_offset + 2].copy_from_slice(&500u16.to_be_bytes());
         write_file(dir.path(), INDEX_BIN, &data);
 
-        let err = Index::from_cache(&config)
+        let err = Index::from_path(dir.path())
             .unwrap()
-            .check(&test_input())
+            .check(&test_input(), dir.path())
             .unwrap_err();
         assert!(matches!(err, Error::IndexDecode(_)));
     }
@@ -1072,7 +1249,7 @@ mod tests {
 
         // Compute header size
         let header_size =
-            base_size + filters.len() * FILENAME_SIZE + by_log_id.len() * LOG_DIR_ENTRY_SIZE;
+            base_size + filters.len() * MAX_FILENAME_LEN + by_log_id.len() * LOG_DIR_ENTRY_SIZE;
 
         // Write header
         let mut buf = Vec::new();
@@ -1086,7 +1263,7 @@ mod tests {
         // Write filename table (fixed 32-byte slots, NULL-padded)
         for (filename, _) in filters {
             let bytes = filename.as_bytes();
-            let mut slot = [0u8; FILENAME_SIZE];
+            let mut slot = [0u8; MAX_FILENAME_LEN];
             slot[..bytes.len()].copy_from_slice(bytes);
             buf.extend_from_slice(&slot);
         }
@@ -1118,10 +1295,17 @@ mod tests {
     }
 
     /// Build a serialized CRLite filter that enrolls `issuer`, marks each serial in
-    /// `revoked` as revoked, and covers each `(log_id, min_ts, max_ts)` interval.
+    /// `revoked` as revoked, each serial in `not_revoked` as not revoked, and
+    /// covers each `(log_id, min_ts, max_ts)` interval.
+    ///
+    /// The filter is only exact for serials in its universe: a serial whose
+    /// verdict a test relies on must be listed in `revoked` or `not_revoked`, or
+    /// that verdict is probabilistic (a ~1/256 chance of a false "revoked",
+    /// varying per run since clubcard randomizes ribbon solutions).
     fn build_filter(
         issuer: [u8; 32],
         revoked: &[&[u8]],
+        unrevoked: &[&[u8]],
         coverage: &[([u8; 32], u64, u64)],
     ) -> Vec<u8> {
         let issuer = IssuerSpkiHash(issuer);
@@ -1139,6 +1323,10 @@ mod tests {
         for serial in revoked {
             exact.insert(CRLiteBuilderItem::revoked(issuer, serial.to_vec()));
         }
+        for serial in unrevoked {
+            exact.insert(CRLiteBuilderItem::not_revoked(issuer, serial.to_vec()));
+        }
+
         // The exact filter needs the full universe; fill it out with non-revoked
         // serials that cannot collide with the (short) revoked serials above.
         for j in 0usize..universe_size {
@@ -1170,7 +1358,7 @@ mod tests {
 
     fn multi_sct_input(scts: &[([u8; 32], u64)]) -> RevocationCheckInput {
         RevocationCheckInput::new(
-            CertSerial(vec![1, 2, 3]),
+            CertSerial(SERIAL.to_vec()),
             IssuerSpkiHash([0xaa; 32]),
             scts.iter()
                 .map(|(log_id, timestamp)| CtTimestamp {
@@ -1181,16 +1369,9 @@ mod tests {
         )
     }
 
-    fn test_config(dir: &Path) -> Config {
-        Config {
-            cache_dir: dir.to_owned(),
-            revocation: RevocationConfig::default(),
-        }
-    }
-
     fn test_input() -> RevocationCheckInput {
         RevocationCheckInput::new(
-            CertSerial(vec![1, 2, 3]),
+            CertSerial(SERIAL.to_vec()),
             IssuerSpkiHash([0xaa; 32]),
             vec![CtTimestamp {
                 log_id: [0xbb; 32],
@@ -1199,9 +1380,26 @@ mod tests {
         )
     }
 
-    fn write_file(dir: &Path, name: &str, data: &[u8]) {
-        let revocation_dir = dir.join("revocation");
-        fs::create_dir_all(&revocation_dir).unwrap();
-        fs::write(revocation_dir.join(name), data).unwrap();
+    #[cfg(feature = "__fetch")]
+    fn manifest(filenames: &[&str]) -> Manifest {
+        Manifest {
+            generated_at: 0,
+            comment: String::new(),
+            files: filenames
+                .iter()
+                .map(|filename| crate::data::ManifestFile {
+                    filename: (*filename).into(),
+                    size: 0,
+                    hash: Vec::new(),
+                })
+                .collect(),
+        }
     }
+
+    fn write_file(dir: &Path, name: &str, data: &[u8]) {
+        fs::write(dir.join(name), data).unwrap();
+    }
+
+    /// The serial number of the certificate checked by [`test_input`] and [`multi_sct_input`].
+    const SERIAL: &[u8] = &[1, 2, 3];
 }

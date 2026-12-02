@@ -1,120 +1,106 @@
 use core::error::Error as StdError;
+#[cfg(feature = "__fetch")]
+use core::iter;
 use core::str::FromStr;
 use core::{fmt, str};
-#[cfg(feature = "__fetch")]
-use std::fs::File;
 use std::io;
-#[cfg(feature = "__fetch")]
-use std::io::BufReader;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use chrono::{DateTime, Utc};
 use clubcard_crlite::CRLiteKey;
 pub use clubcard_crlite::IssuerSpkiHash;
+#[cfg(feature = "__fetch")]
+use index::RevocationIndexer;
 use rustls_pki_types::{CertificateDer, TrustAnchor};
 use serde::{Deserialize, Serialize};
-use tracing::info;
+#[cfg(feature = "__fetch")]
+use tracing::debug;
+use webpki::sct::Error::UnsupportedSctVersion;
 
 #[cfg(feature = "__fetch")]
-use crate::Config;
-use crate::sha256;
-
+use crate::fetch::FetchError;
 #[cfg(feature = "__fetch")]
-mod fetch;
+use crate::fetch::{FetchContext, Plan};
+use crate::{Config, sha256};
+
+pub(crate) mod index;
+use index::Index;
+
+pub use crate::data::{Manifest, ManifestFile};
+
+/// Update the local revocation cache by fetching updates over the network.
+///
+/// `dry_run` means this call fetches the new manifest, but does not fetch any
+/// required files; but the necessary files are printed to stdout.  Therefore
+/// such a call is not completely "dry" -- perhaps "moist".
 #[cfg(feature = "__fetch")]
-use fetch::Plan;
-#[cfg(feature = "__fetch")]
-pub use fetch::fetch;
+pub(crate) async fn fetch(dry_run: bool, config: &Config) -> Result<(), FetchError> {
+    let cache_dir = config.revocation_cache_dir();
+    debug!(
+        "fetching {} into {:?}...",
+        &config.revocation.fetch_url, &cache_dir,
+    );
 
-mod index;
-pub use index::Index;
-
-/// The structure contained in a manifest.json
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct Manifest {
-    /// When this file was generated.
-    ///
-    /// UNIX timestamp in seconds.
-    pub generated_at: u64,
-
-    /// Some human-readable text.
-    pub comment: String,
-
-    /// List of required files.
-    #[serde(alias = "filters")]
-    pub files: Vec<ManifestFile>,
+    FetchContext {
+        cache_dir,
+        fetch_url: &config.revocation.fetch_url,
+        managed_extensions: MANAGED_EXTENSIONS,
+        post_process: Some(&RevocationIndexer),
+    }
+    .fetch(dry_run)
+    .await
 }
 
-impl Manifest {
-    /// Load the revocation manifest from the cache directory specified in the configuration.
-    #[cfg(feature = "__fetch")]
-    pub fn from_config(config: &Config) -> Result<Self, Error> {
-        let mut file_name = config.revocation_cache_dir();
-        file_name.push("manifest.json");
+/// Revocation data store used for querying the revocation status of certificates.
+pub struct Store {
+    cache_dir: PathBuf,
+}
 
-        let file = match File::open(&file_name) {
-            Ok(f) => f,
-            Err(error) => {
-                return Err(Error::FileRead {
-                    error,
-                    path: Some(file_name),
-                });
-            }
-        };
-
-        serde_json::from_reader(BufReader::new(file)).map_err(|error| Error::FileDecode {
-            error: Box::new(error),
-            path: Some(file_name),
-        })
+impl Store {
+    /// Create a new `Store` from the given configuration.
+    ///
+    /// The `Store` will use the cache directory specified in the configuration.
+    pub fn from_config(config: &Config) -> Self {
+        Self {
+            cache_dir: config.revocation_cache_dir(),
+        }
     }
 
     /// Verify the current contents of the cache against this manifest.
     ///
     /// This performs disk IO but does not perform network IO.
     #[cfg(feature = "__fetch")]
-    pub fn verify(&self, config: &Config) -> Result<ExitCode, Error> {
-        self.introduce()?;
-        let plan = Plan::construct(self, &None, "https://.../", &config.revocation_cache_dir())?;
+    pub fn verify(&self) -> Result<(), FetchError> {
+        let manifest = Manifest::from_cache(&self.cache_dir)?;
+        manifest.introduce()?;
+        let plan = Plan::construct(
+            &manifest,
+            None::<iter::Empty<&str>>,
+            &FetchContext {
+                cache_dir: self.cache_dir.clone(),
+                fetch_url: "https://.../",
+                managed_extensions: MANAGED_EXTENSIONS,
+                post_process: Some(&RevocationIndexer),
+            },
+        )?;
         match plan.download_bytes() {
-            0 => Ok(ExitCode::SUCCESS),
-            bytes => Err(Error::Outdated(bytes)),
+            0 => Index::verify(&manifest, &self.cache_dir)
+                .map_err(|error| FetchError::Verification(Box::new(error))),
+            bytes => Err(FetchError::Outdated(bytes)),
         }
     }
 
-    /// Logs metadata fields in this manifest.
-    pub fn introduce(&self) -> Result<(), Error> {
-        let dt = match DateTime::<Utc>::from_timestamp(self.generated_at as i64, 0) {
-            Some(dt) => dt.to_rfc3339(),
-            None => {
-                return Err(Error::InvalidTimestamp {
-                    input: self.generated_at.to_string(),
-                    context: "manifest generated (in s)",
-                });
-            }
-        };
-
-        info!(comment = self.comment, date = dt, "parsed manifest");
-        Ok(())
+    /// Perform a revocation check.
+    pub fn check(&self, input: &RevocationCheckInput) -> Result<RevocationStatus, Error> {
+        Index::from_path(&self.cache_dir)?.check(input, &self.cache_dir)
     }
-}
 
-/// Manifest data for a single crlite filter file.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct ManifestFile {
-    /// Relative filename.
-    ///
-    /// This is also the suggested local filename.
-    pub filename: String,
-
-    /// File size, indicative.  Allows a fetcher to predict data usage.
-    pub size: usize,
-
-    /// SHA256 hash of file contents.
-    #[serde(with = "hex::serde")]
-    pub hash: Vec<u8>,
+    /// Validate the revocation data store.
+    pub fn validate(&self) -> Result<(), Error> {
+        Index::from_path(&self.cache_dir).map(|_| ())
+    }
 }
 
 /// Input parameters for a revocation check.
@@ -133,21 +119,20 @@ impl RevocationCheckInput {
     /// Construct a `RevocationCheckInput` from a sequence of DER-encoded certificates.
     ///
     /// The first element in `certificates` **must** be the end-entity certificate.  The
-    /// end-entity certificate's issuer **must** be present in the other certificates
-    /// (but does not need to be in any specific position).
+    /// end-entity certificate's issuer **must** be present in any of the certificates.
     ///
     /// Note this interface **only** checks the end-entity certificate for revocation.  It does
     /// **not** check any of the certificates for validity: it assumes the caller has done any
     /// required checks before calling this interface (path building, naming validation,
     /// expiry checking, etc.).
     pub fn from_certificates(certificates: &[CertificateDer<'_>]) -> Result<Self, Error> {
-        let (end_entity, rest) = certificates
+        let (end_entity_der, rest) = certificates
             .split_first()
             .ok_or(Error::TooFewCertificates)?;
-        let end_entity = webpki::EndEntityCert::try_from(end_entity)
+        let end_entity = webpki::EndEntityCert::try_from(end_entity_der)
             .map_err(|error| Error::InvalidEndEntityCertificate(Box::new(error)))?;
 
-        let issuer = find_issuer(end_entity.issuer(), rest.iter())?;
+        let issuer = find_issuer(end_entity.issuer(), rest.iter().chain([end_entity_der]))?;
         let issuer_spki_hash = IssuerSpkiHash(
             sha256::Digest::from(&[webpki::spki_for_anchor(&issuer).as_ref()][..]).0,
         );
@@ -158,7 +143,11 @@ impl RevocationCheckInput {
             .map_err(|e| Error::InvalidEndEntityCertificate(Box::new(e)))?;
 
         for ts in iter {
-            let ts = ts.map_err(|e| Error::InvalidSctInCertificate(Box::new(e)))?;
+            let ts = match ts {
+                Ok(ts) => ts,
+                Err(UnsupportedSctVersion) => continue,
+                Err(error) => return Err(Error::InvalidSctInCertificate(Box::new(error))),
+            };
             sct_timestamps.push(CtTimestamp {
                 log_id: ts.log_id,
                 timestamp: ts.timestamp_ms,
@@ -305,6 +294,10 @@ impl Default for RevocationConfig {
     }
 }
 
+/// The files `revocation::fetch()` owns in the revocation cache directory.
+#[cfg(feature = "__fetch")]
+const MANAGED_EXTENSIONS: &[&str] = &["filter", "delta"];
+
 fn find_issuer<'a>(
     name: &[u8],
     candidates: impl Iterator<Item = &'a CertificateDer<'a>>,
@@ -331,20 +324,6 @@ fn find_issuer<'a>(
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum Error {
-    /// Failed to create a directory.
-    CreateDirectory {
-        /// Underlying error.
-        error: io::Error,
-        /// Path to the directory being created.
-        path: PathBuf,
-    },
-    /// Failed to write a file.
-    FileWrite {
-        /// Underlying error.
-        error: io::Error,
-        /// Path to the file being written.
-        path: PathBuf,
-    },
     /// Failed to decode a file.
     FileDecode {
         /// Underlying error.
@@ -359,17 +338,15 @@ pub enum Error {
         /// Path to the file.
         path: Option<PathBuf>,
     },
-    /// A downloaded file did not match the expected hash.
-    HashMismatch(PathBuf),
+    /// A filter filename is too long for the revocation index.
+    FilenameTooLong {
+        /// Actual filename length in bytes.
+        actual: usize,
+        /// Maximum filename length in bytes.
+        maximum: usize,
+    },
     /// Failed to decode the index file.
     IndexDecode(Box<dyn StdError + Send + Sync>),
-    /// Failed to fetch a file over HTTP.
-    HttpFetch {
-        /// Underlying error.
-        error: Box<dyn StdError + Send + Sync>,
-        /// URL being accessed.
-        url: String,
-    },
     /// Invalid base64 encoding.
     InvalidBase64 {
         /// Underlying error.
@@ -406,35 +383,24 @@ pub enum Error {
         /// Context in which the timestamp was being parsed.
         context: &'static str,
     },
-    /// Failed to encode a manifest file.
-    ManifestEncode {
-        /// Underlying error.
-        error: Box<dyn StdError + Send + Sync>,
-        /// Path to the manifest file.
+    /// No revocation data is present in the cache.
+    ///
+    /// This happens before revocation data is fetched for the first time.
+    /// In contrast, other errors like [`Error::FileRead`] mean the cache
+    /// is present but damaged or incomplete.
+    NoData {
+        /// Path to the index file that was not found.
         path: PathBuf,
     },
     /// No issuer found for the end-entity certificate in the provided chain.
     NoIssuer,
-    /// Number of bytes that need to be downloaded to update the local cache.
-    Outdated(usize),
-    /// Failed to remove a file.
-    RemoveFile {
-        /// Underlying error.
-        error: io::Error,
-        /// Path to the file being removed.
-        path: PathBuf,
-    },
-    /// Certificate chains must contain at least 2 certificates.
+    /// Certificate chains must contain at least one certificate.
     TooFewCertificates,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::CreateDirectory { path, .. } => {
-                write!(f, "cannot create directory {path:?}")
-            }
-            Self::FileWrite { path, .. } => write!(f, "cannot write file {path:?}"),
             Self::FileDecode { path, .. } => match path {
                 Some(path) => write!(f, "cannot decode file {path:?}"),
                 None => write!(f, "cannot decode file"),
@@ -443,9 +409,10 @@ impl fmt::Display for Error {
                 Some(path) => write!(f, "cannot read file {path:?}"),
                 None => write!(f, "cannot read file"),
             },
-            Self::HashMismatch(path) => write!(f, "hash mismatch for file {path:?}"),
+            Self::FilenameTooLong { actual, maximum } => {
+                write!(f, "filter filename exceeds {maximum} bytes (got {actual})")
+            }
             Self::IndexDecode(_) => write!(f, "cannot decode index file"),
-            Self::HttpFetch { url, .. } => write!(f, "HTTP fetch error for URL {url}"),
             Self::InvalidBase64 { context, .. } => {
                 write!(f, "invalid base64 for {context}")
             }
@@ -470,12 +437,8 @@ impl fmt::Display for Error {
             Self::InvalidTimestamp { input, context } => {
                 write!(f, "invalid timestamp for {context}: '{input}'")
             }
-            Self::ManifestEncode { path, .. } => {
-                write!(f, "cannot encode manifest file at {path:?}")
-            }
+            Self::NoData { path } => write!(f, "no revocation data found at {path:?}"),
             Self::NoIssuer => write!(f, "no issuer found for end-entity certificate"),
-            Self::Outdated(bytes) => write!(f, "cache is outdated, {bytes} bytes need downloading"),
-            Self::RemoveFile { path, .. } => write!(f, "cannot remove file {path:?}"),
             Self::TooFewCertificates => {
                 write!(f, "certificate chain must contain at least 2 certificates")
             }
@@ -486,13 +449,10 @@ impl fmt::Display for Error {
 impl StdError for Error {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match self {
-            Self::CreateDirectory { error, .. } => Some(error),
-            Self::FileWrite { error, .. } => Some(error),
             Self::FileDecode { error, .. } => Some(&**error),
             Self::FileRead { error, .. } => Some(error),
-            Self::HashMismatch(_) => None,
+            Self::FilenameTooLong { .. } => None,
             Self::IndexDecode(error) => Some(&**error),
-            Self::HttpFetch { error, .. } => Some(&**error),
             Self::InvalidBase64 { error, .. } => Some(&**error),
             Self::InvalidEndEntityCertificate(error) => Some(&**error),
             Self::InvalidIntermediateCertificate { error, .. } => Some(&**error),
@@ -500,10 +460,8 @@ impl StdError for Error {
             Self::InvalidSctEncoding => None,
             Self::InvalidSctInCertificate(error) => Some(&**error),
             Self::InvalidTimestamp { .. } => None,
-            Self::ManifestEncode { error, .. } => Some(&**error),
+            Self::NoData { .. } => None,
             Self::NoIssuer => None,
-            Self::Outdated(_) => None,
-            Self::RemoveFile { error, .. } => Some(error),
             Self::TooFewCertificates => None,
         }
     }

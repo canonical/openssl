@@ -14,10 +14,11 @@ use rustls::{
     ExtendedKeyPurpose, RootCertStore, SignatureScheme, SupportedCipherSuite,
 };
 use upki::revocation::{
-    CertSerial, CtTimestamp, Index, IssuerSpkiHash, RevocationCheckInput, RevocationStatus,
+    self, CertSerial, CtTimestamp, IssuerSpkiHash, RevocationCheckInput, RevocationStatus, Store,
 };
 use upki::{self, Config, ConfigPath};
-use webpki::{EndEntityCert, ExtendedKeyUsage, InvalidNameContext, VerifiedPath};
+use webpki::sct::Error::UnsupportedSctVersion;
+use webpki::{EndEntityCert, InvalidNameContext, KeyUsage, VerifiedPath};
 
 /// A [`ServerCertVerifier`] that uses upki to check revocation status of server certificates.
 pub struct ServerVerifier {
@@ -69,9 +70,10 @@ impl ServerVerifier {
 
         // Pre-roll storage to check it works, and bring (eg. permanent configuration) errors
         // to forefront prior to any networking.
-        if Index::from_cache(&config).is_err() {
+        let store = Store::from_config(&config);
+        if let Err(revocation::Error::NoData { .. }) = store.validate() {
             let _ = policy.missing_data.as_result()?;
-        }
+        };
 
         Ok(Self {
             provider,
@@ -104,7 +106,11 @@ impl ServerVerifier {
             .end_entity()
             .sct_log_timestamps();
         for ts in sct_iter.map_err(sct_error)? {
-            let ts = ts.map_err(sct_error)?;
+            let ts = match ts {
+                Ok(ts) => ts,
+                Err(UnsupportedSctVersion) => continue,
+                Err(error) => return Err(sct_error(error)),
+            };
             sct_timestamps.push(CtTimestamp {
                 log_id: ts.log_id,
                 timestamp: ts.timestamp_ms,
@@ -128,8 +134,9 @@ impl ServerVerifier {
             sct_timestamps,
         );
 
-        match Index::from_cache(&self.config).and_then(|mut index| index.check(&input)) {
+        match Store::from_config(&self.config).check(&input) {
             Ok(rs) => Ok(rs),
+            Err(revocation::Error::NoData { .. }) => self.policy.missing_data.as_result(),
             Err(e) => Err(rustls::Error::General(e.to_string())),
         }
     }
@@ -154,7 +161,7 @@ impl ServerCertVerifier for ServerVerifier {
                 &self.roots.roots,
                 intermediates,
                 now,
-                &ExtendedKeyUsage::server_auth(),
+                KeyUsage::server_auth(),
                 None,
                 None,
             )
@@ -291,7 +298,7 @@ impl Outcome {
 fn sct_error(error: webpki::sct::Error) -> rustls::Error {
     let message = match error {
         webpki::sct::Error::MalformedSct => "malformed sct",
-        webpki::sct::Error::UnsupportedSctVersion => "unsupported sct version",
+        UnsupportedSctVersion => "unsupported sct version",
         _ => "unknown sct error",
     };
 
@@ -326,14 +333,14 @@ fn webpki_error(error: webpki::Error) -> rustls::Error {
         IssuerNotCrlSigner => CertRevocationListError::IssuerInvalidForCrl.into(),
 
         InvalidSignatureForPublicKey => CertificateError::BadSignature.into(),
-        UnsupportedSignatureAlgorithm(cx) => {
+        UnsupportedSignatureAlgorithmContext(cx) => {
             CertificateError::UnsupportedSignatureAlgorithmContext {
                 signature_algorithm_id: cx.signature_algorithm_id,
                 supported_algorithms: cx.supported_algorithms,
             }
             .into()
         }
-        UnsupportedSignatureAlgorithmForPublicKey(cx) => {
+        UnsupportedSignatureAlgorithmForPublicKeyContext(cx) => {
             CertificateError::UnsupportedSignatureAlgorithmForPublicKeyContext {
                 signature_algorithm_id: cx.signature_algorithm_id,
                 public_key_algorithm_id: cx.public_key_algorithm_id,
@@ -342,14 +349,14 @@ fn webpki_error(error: webpki::Error) -> rustls::Error {
         }
 
         InvalidCrlSignatureForPublicKey => CertRevocationListError::BadSignature.into(),
-        UnsupportedCrlSignatureAlgorithm(cx) => {
+        UnsupportedCrlSignatureAlgorithmContext(cx) => {
             CertRevocationListError::UnsupportedSignatureAlgorithmContext {
                 signature_algorithm_id: cx.signature_algorithm_id,
                 supported_algorithms: cx.supported_algorithms,
             }
             .into()
         }
-        UnsupportedCrlSignatureAlgorithmForPublicKey(cx) => {
+        UnsupportedCrlSignatureAlgorithmForPublicKeyContext(cx) => {
             CertRevocationListError::UnsupportedSignatureAlgorithmForPublicKeyContext {
                 signature_algorithm_id: cx.signature_algorithm_id,
                 public_key_algorithm_id: cx.public_key_algorithm_id,
@@ -357,7 +364,7 @@ fn webpki_error(error: webpki::Error) -> rustls::Error {
             .into()
         }
 
-        RequiredEkuNotFound(webpki::RequiredEkuNotFoundContext { required, present }) => {
+        RequiredEkuNotFoundContext(webpki::RequiredEkuNotFoundContext { required, present }) => {
             rustls::Error::from(CertificateError::InvalidPurposeContext {
                 required: ekp_for_values(required.oid_values()),
                 presented: present
@@ -374,8 +381,8 @@ fn webpki_error(error: webpki::Error) -> rustls::Error {
 pub(crate) fn ekp_for_values(values: impl Iterator<Item = usize>) -> ExtendedKeyPurpose {
     let values = values.collect::<Vec<_>>();
     match &*values {
-        ExtendedKeyUsage::CLIENT_AUTH_REPR => ExtendedKeyPurpose::ClientAuth,
-        ExtendedKeyUsage::SERVER_AUTH_REPR => ExtendedKeyPurpose::ServerAuth,
+        KeyUsage::CLIENT_AUTH_REPR => ExtendedKeyPurpose::ClientAuth,
+        KeyUsage::SERVER_AUTH_REPR => ExtendedKeyPurpose::ServerAuth,
         _ => ExtendedKeyPurpose::Other(values),
     }
 }

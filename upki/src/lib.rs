@@ -12,6 +12,15 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) mod sha256;
 
+/// Descriptions of the data that upki mirrors.
+pub mod data;
+
+/// Synchronising a local cache directory with a remote mirror.
+#[cfg(feature = "__fetch")]
+pub(crate) mod fetch;
+#[cfg(feature = "__fetch")]
+pub use fetch::FetchError;
+
 /// Determining revocation status of publicly trusted certificates.
 pub mod revocation;
 use crate::revocation::RevocationConfig;
@@ -20,12 +29,18 @@ use crate::revocation::RevocationConfig;
 #[cfg(feature = "capi")]
 pub mod ffi;
 
+/// Update the local caches by fetching new data from the network.
+#[cfg(feature = "__fetch")]
+pub async fn fetch(dry_run: bool, config: &Config) -> Result<(), FetchError> {
+    revocation::fetch(dry_run, config).await
+}
+
 /// `upki` configuration.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Config {
     /// Where to store cache files.
-    cache_dir: PathBuf,
+    pub cache_dir: PathBuf,
 
     /// Configuration for crlite-style revocation.
     pub revocation: RevocationConfig,

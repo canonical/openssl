@@ -2,30 +2,38 @@
 // but should work ok on macOS and WSL
 #![cfg(not(target_os = "windows"))]
 
+mod data;
+
 use core::error::Error;
-use std::fs::create_dir;
+use core::time::Duration;
+use std::fs::{OpenOptions, create_dir};
+#[cfg(target_family = "unix")]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use std::time::SystemTime;
 use std::{fs, thread};
 
 use insta::assert_snapshot;
 use insta::internals::SettingsBindDropGuard;
 use insta_cmd::assert_cmd_snapshot;
-use rand::RngExt;
+use jiff::fmt::rfc2822::DateTimeParser;
 use tempfile::TempDir;
+
+use crate::data::{EVOLUTION, HttpRoot, TYPICAL};
 
 #[test]
 fn version() {
     let _filters = apply_common_filters();
-    assert_cmd_snapshot!(upki().arg("--version"), @"
+    assert_cmd_snapshot!(upki().arg("--version"), @r###"
     success: true
     exit_code: 0
     ----- stdout -----
-    upki 1.0.0-beta.3
+    upki 1.0.4
 
     ----- stderr -----
-    ");
+    "###);
 }
 
 #[test]
@@ -42,6 +50,7 @@ fn config_unknown_fields() {
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=tests/data/config_unknown_fields/config.toml
     Error: failed to parse config file at tests/data/config_unknown_fields/config.toml
 
     Caused by:
@@ -65,13 +74,14 @@ fn show_config_path_fixpoint() {
             .arg("--config-file")
             .arg("/home/example/not-exist/yo.txt")
             .arg("show-config-path"),
-        @r"
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
     /home/example/not-exist/yo.txt
 
     ----- stderr -----
+     INFO upki: no configuration found, using defaults
     ");
 }
 
@@ -93,6 +103,7 @@ fn show_config_fixpoint() {
     fetch-url = ""
 
     ----- stderr -----
+     INFO upki: using configuration path=tests/data/verify_non_existent_dir/config.toml
     "#);
 }
 
@@ -110,6 +121,7 @@ fn verify_of_non_existent_dir() {
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=tests/data/verify_non_existent_dir/config.toml
     Error: cannot read file "not-exist/revocation/manifest.json"
 
     Caused by:
@@ -128,19 +140,21 @@ fn verify_of_empty_manifest() {
             .arg("--config-file")
             .arg("tests/data/verify_of_empty_manifest/config.toml")
             .arg("verify"),
-        @r"
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=tests/data/verify_of_empty_manifest/config.toml
     ");
 }
 
 #[test]
 fn fetch_of_empty_manifest() {
     let _filters = apply_common_filters();
-    let (server, _filters) = http_server("tests/data/verify_of_empty_manifest/");
+    let (server, _filters) =
+        http_server(PathBuf::from("tests/data/verify_of_empty_manifest/"), false);
     let (temp, config_file, _filters) = temp_dir_and_config(server.url());
 
     assert_cmd_snapshot!(
@@ -148,16 +162,18 @@ fn fetch_of_empty_manifest() {
             .arg("--config-file")
             .arg(config_file)
             .arg("fetch"),
-        @r"
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
     ");
     assert_snapshot!(
         server.into_log(),
-        @"GET /manifest.json  ->  200 OK (79 bytes)"
+        @"GET /revocation/manifest.json  ->  200 OK (79 bytes)"
     );
     assert_eq!(
         list_dir(&temp.path().join("revocation")),
@@ -165,10 +181,79 @@ fn fetch_of_empty_manifest() {
     );
 }
 
+#[cfg(target_family = "unix")]
 #[test]
-fn full_fetch() {
+fn fetched_cache_paths_are_world_readable() {
+    let (server, _filters) =
+        http_server(PathBuf::from("tests/data/verify_of_empty_manifest/"), false);
+    let temp = TempDir::new().unwrap();
+    let cache_root = temp.path().join("cache");
+    create_dir(&cache_root).unwrap();
+    fs::set_permissions(&cache_root, fs::Permissions::from_mode(0o700)).unwrap();
+    let config_file = temp.path().join("config.toml");
+    fs::write(
+        &config_file,
+        format!(
+            "cache-dir=\"{}\"\n\
+             [revocation]\n\
+             fetch-url=\"{}revocation/\"\n",
+            cache_root.display(),
+            server.url(),
+        ),
+    )
+    .unwrap();
+
+    let output = upki()
+        .arg("--config-file")
+        .arg(config_file)
+        .arg("fetch")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "fetch failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let revocation = cache_root.join("revocation");
+    assert_eq!(
+        fs::metadata(&cache_root)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o700,
+        "fetch changed the configured cache root's mode"
+    );
+    assert_eq!(
+        fs::metadata(&revocation)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o755,
+        "unexpected mode for {revocation:?}"
+    );
+    for path in [
+        revocation.join("index.bin"),
+        revocation.join("manifest.json"),
+    ] {
+        assert_eq!(
+            fs::metadata(&path)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o644,
+            "unexpected mode for {path:?}"
+        );
+    }
+}
+
+#[test]
+fn fetch_fails_when_index_cannot_be_built() {
     let _filters = apply_common_filters();
-    let (server, _filters) = http_server("tests/data/typical/");
+    let (server, _filters) = http_server(PathBuf::from("tests/data/invalid_filter/"), false);
     let (temp, config_file, _filters) = temp_dir_and_config(server.url());
 
     assert_cmd_snapshot!(
@@ -176,20 +261,95 @@ fn full_fetch() {
             .arg("--config-file")
             .arg(config_file)
             .arg("fetch"),
+        @r#"
+    success: false
+    exit_code: 1
+    ----- stdout -----
+
+    ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
+    Error: cannot build index at "[TEMPDIR]/revocation/index.bin"
+
+    Caused by:
+       0: cannot decode file "[TEMPDIR]/revocation/bad.filter"
+       1: failed to deserialize clubcard
+       2: non-zero reserved0 byte after version
+
+    Location:
+        upki-cli/src/bin/upki.rs:[LINE]:[COLUMN]
+    "#);
+    assert_snapshot!(
+        server.into_log(),
         @r"
+    GET /revocation/manifest.json  ->  200 OK (239 bytes)
+    GET /revocation/bad.filter  ->  200 OK (13 bytes)
+    "
+    );
+    assert_eq!(
+        list_dir(&temp.path().join("revocation")),
+        vec!["bad.filter"]
+    );
+}
+
+#[test]
+fn hash_mismatch_does_not_replace_existing_filter() {
+    let _filters = apply_common_filters();
+    let (server, _filters) = http_server(PathBuf::from("tests/data/hash_mismatch/"), false);
+    let (temp, config_file, _filters) = temp_dir_and_config(server.url());
+    let filter = temp
+        .path()
+        .join("revocation/replace.filter");
+    fs::write(&filter, b"existing contents").unwrap();
+
+    assert_cmd_snapshot!(
+        upki()
+            .arg("--config-file")
+            .arg(config_file)
+            .arg("fetch"),
+        @r#"
+    success: false
+    exit_code: 1
+    ----- stdout -----
+
+    ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
+    Error: hash mismatch for file "[TEMPDIR]/revocation/replace.filter"
+
+    Location:
+        upki-cli/src/bin/upki.rs:[LINE]:[COLUMN]
+    "#);
+    assert_eq!(fs::read(filter).unwrap(), b"existing contents");
+}
+
+#[test]
+fn full_fetch() {
+    let _filters = apply_common_filters();
+    let (server, _filters) = http_server(&*TYPICAL, false);
+    let (temp, config_file, _filters) = temp_dir_and_config(server.url());
+
+    assert_cmd_snapshot!(
+        upki()
+            .arg("--config-file")
+            .arg(config_file)
+            .arg("fetch"),
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
     ");
     assert_snapshot!(
         server.into_log(),
         @r"
-    GET /manifest.json  ->  200 OK (530 bytes)
-    GET /filter1.filter  ->  200 OK (11 bytes)
-    GET /filter2.delta  ->  200 OK (14 bytes)
-    GET /filter3.delta  ->  200 OK (10 bytes)
+    GET /revocation/manifest.json  ->  200 OK (532 bytes)
+    GET /revocation/filter1.filter  ->  200 OK (113 bytes)
+    GET /revocation/filter2.delta  ->  200 OK (113 bytes)
+    GET /revocation/filter3.delta  ->  200 OK (113 bytes)
     ");
     assert_eq!(
         list_dir(&temp.path().join("revocation")),
@@ -197,6 +357,7 @@ fn full_fetch() {
             "filter1.filter",
             "filter2.delta",
             "filter3.delta",
+            "index.bin",
             "manifest.json"
         ]
     );
@@ -205,7 +366,7 @@ fn full_fetch() {
 #[test]
 fn full_fetch_and_incremental_update() {
     let _filters = apply_common_filters();
-    let (server, _filters) = http_server("tests/data/typical/");
+    let (server, _filters) = http_server(&*TYPICAL, false);
     let (temp, config_file, _filters) = temp_dir_and_config(server.url());
 
     assert_cmd_snapshot!(
@@ -213,20 +374,22 @@ fn full_fetch_and_incremental_update() {
             .arg("--config-file")
             .arg(&config_file)
             .arg("fetch"),
-        @r"
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
     ");
     assert_snapshot!(
         server.into_log(),
         @r"
-    GET /manifest.json  ->  200 OK (530 bytes)
-    GET /filter1.filter  ->  200 OK (11 bytes)
-    GET /filter2.delta  ->  200 OK (14 bytes)
-    GET /filter3.delta  ->  200 OK (10 bytes)
+    GET /revocation/manifest.json  ->  200 OK (532 bytes)
+    GET /revocation/filter1.filter  ->  200 OK (113 bytes)
+    GET /revocation/filter2.delta  ->  200 OK (113 bytes)
+    GET /revocation/filter3.delta  ->  200 OK (113 bytes)
     ");
     assert_eq!(
         list_dir(&temp.path().join("revocation")),
@@ -234,31 +397,34 @@ fn full_fetch_and_incremental_update() {
             "filter1.filter",
             "filter2.delta",
             "filter3.delta",
+            "index.bin",
             "manifest.json"
         ],
     );
 
     // now server is updated to "evolution" which requires a partial update
     // compared to "typical"
-    let (server, _filters) = http_server("tests/data/evolution/");
+    let (server, _filters) = http_server(&*EVOLUTION, false);
     write_config(&temp, server.url());
     assert_cmd_snapshot!(
         upki()
             .arg("--config-file")
             .arg(&config_file)
             .arg("fetch"),
-        @r"
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
     ");
     assert_snapshot!(
         server.into_log(),
         @r"
-    GET /manifest.json  ->  200 OK (545 bytes)
-    GET /filter4.delta  ->  200 OK (3 bytes)
+    GET /revocation/manifest.json  ->  200 OK (547 bytes)
+    GET /revocation/filter4.delta  ->  200 OK (113 bytes)
     ");
     // filter2 could be deleted, filter4 is new
     assert_eq!(
@@ -268,28 +434,31 @@ fn full_fetch_and_incremental_update() {
             "filter2.delta",
             "filter3.delta",
             "filter4.delta",
+            "index.bin",
             "manifest.json"
         ]
     );
 
     // a fetch of the same manifest clears away "filter2.delta" as it is now unused
-    let (server, _filters) = http_server("tests/data/evolution/");
+    let (server, _filters) = http_server(&*EVOLUTION, false);
     write_config(&temp, server.url());
     assert_cmd_snapshot!(
         upki()
             .arg("--config-file")
             .arg(&config_file)
             .arg("fetch"),
-        @r"
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
     ");
     assert_snapshot!(
         server.into_log(),
-        @"GET /manifest.json  ->  200 OK (545 bytes)");
+        @"GET /revocation/manifest.json  ->  200 OK (547 bytes)");
 
     // filter2 is now deleted
     assert_eq!(
@@ -298,6 +467,7 @@ fn full_fetch_and_incremental_update() {
             "filter1.filter",
             "filter3.delta",
             "filter4.delta",
+            "index.bin",
             "manifest.json"
         ]
     );
@@ -306,47 +476,32 @@ fn full_fetch_and_incremental_update() {
 #[test]
 fn typical_incremental_fetch() {
     let _filters = apply_common_filters();
-    let (server, _filters) = http_server("tests/data/typical/");
+    let (server, _filters) = http_server(&*TYPICAL, false);
     let (temp, config_file, _filters) = temp_dir_and_config(server.url());
 
-    fs::copy(
-        "tests/data/typical/revocation/manifest.json",
-        temp.path()
-            .join("revocation/manifest.json"),
-    )
-    .unwrap();
-    fs::copy(
-        "tests/data/typical/revocation/filter1.filter",
-        temp.path()
-            .join("revocation/filter1.filter"),
-    )
-    .unwrap();
-    fs::copy(
-        "tests/data/typical/revocation/filter3.delta",
-        temp.path()
-            .join("revocation/filter3.delta"),
-    )
-    .unwrap();
+    TYPICAL.seed_partial_cache(temp.path());
 
     assert_cmd_snapshot!(
         upki()
             .arg("--config-file")
             .arg(config_file)
             .arg("fetch"),
-        @r"
+        @"
     success: true
     exit_code: 0
     ----- stdout -----
 
     ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
     ");
 
     // only fetched the neccessary files
     assert_snapshot!(
         server.into_log(),
         @r"
-    GET /manifest.json  ->  200 OK (530 bytes)
-    GET /filter2.delta  ->  200 OK (14 bytes)
+    GET /revocation/manifest.json  ->  200 OK (532 bytes)
+    GET /revocation/filter2.delta  ->  200 OK (113 bytes)
     ");
 
     assert_eq!(list_dir(temp.path()), vec!["config.toml", "revocation",],);
@@ -357,6 +512,124 @@ fn typical_incremental_fetch() {
             "filter1.filter",
             "filter2.delta",
             "filter3.delta",
+            "index.bin",
+            "manifest.json"
+        ]
+    );
+}
+
+#[test]
+fn fetch_not_modified() {
+    let _filters = apply_common_filters();
+    let (server, _filters) = http_server(&*TYPICAL, true);
+    let (temp, config_file, _filters) = temp_dir_and_config(server.url());
+
+    assert_cmd_snapshot!(
+        upki()
+            .arg("--config-file")
+            .arg(&config_file)
+            .arg("fetch"),
+        @"
+    success: true
+    exit_code: 0
+    ----- stdout -----
+
+    ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
+    ");
+    assert_snapshot!(
+        server.into_log(),
+        @r"
+    GET /revocation/manifest.json  ->  200 OK (532 bytes)
+    GET /revocation/filter1.filter  ->  200 OK (113 bytes)
+    GET /revocation/filter2.delta  ->  200 OK (113 bytes)
+    GET /revocation/filter3.delta  ->  200 OK (113 bytes)
+    ");
+
+    // the local manifest was just written, so it is newer than the one on the server:
+    // the second fetch is answered with 304 and stops there
+    let (server, _filters) = http_server(&*TYPICAL, true);
+    write_config(&temp, server.url());
+    assert_cmd_snapshot!(
+        upki()
+            .arg("--config-file")
+            .arg(&config_file)
+            .arg("fetch"),
+        @"
+    success: true
+    exit_code: 0
+    ----- stdout -----
+
+    ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
+    ");
+    assert_snapshot!(
+        server.into_log(),
+        @"GET /revocation/manifest.json  ->  304 Not Modified (0 bytes)"
+    );
+
+    assert_eq!(
+        list_dir(&temp.path().join("revocation")),
+        vec![
+            "filter1.filter",
+            "filter2.delta",
+            "filter3.delta",
+            "index.bin",
+            "manifest.json"
+        ]
+    );
+}
+
+#[test]
+fn fetch_with_stale_local_manifest() {
+    let _filters = apply_common_filters();
+    let (server, _filters) = http_server(&*TYPICAL, true);
+    let (temp, config_file, _filters) = temp_dir_and_config(server.url());
+
+    let manifest = temp
+        .path()
+        .join("revocation/manifest.json");
+    TYPICAL.seed_partial_cache(temp.path());
+
+    // pretend the local manifest is ancient, so the server's copy is newer
+    OpenOptions::new()
+        .write(true)
+        .open(&manifest)
+        .unwrap()
+        .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(86_400))
+        .unwrap();
+
+    assert_cmd_snapshot!(
+        upki()
+            .arg("--config-file")
+            .arg(&config_file)
+            .arg("fetch"),
+        @"
+    success: true
+    exit_code: 0
+    ----- stdout -----
+
+    ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
+    ");
+
+    // the conditional request is answered in full, and the missing filter is fetched
+    assert_snapshot!(
+        server.into_log(),
+        @r"
+    GET /revocation/manifest.json  ->  200 OK (532 bytes)
+    GET /revocation/filter2.delta  ->  200 OK (113 bytes)
+    ");
+    assert_eq!(
+        list_dir(&temp.path().join("revocation")),
+        vec![
+            "filter1.filter",
+            "filter2.delta",
+            "filter3.delta",
+            "index.bin",
             "manifest.json"
         ]
     );
@@ -365,26 +638,9 @@ fn typical_incremental_fetch() {
 #[test]
 fn typical_incremental_fetch_dry_run() {
     let _filters = apply_common_filters();
-    let (server, _filters) = http_server("tests/data/typical/");
+    let (server, _filters) = http_server(&*TYPICAL, false);
     let (temp, config_file, _filters) = temp_dir_and_config(server.url());
-    fs::copy(
-        "tests/data/typical/revocation/manifest.json",
-        temp.path()
-            .join("revocation/manifest.json"),
-    )
-    .unwrap();
-    fs::copy(
-        "tests/data/typical/revocation/filter1.filter",
-        temp.path()
-            .join("revocation/filter1.filter"),
-    )
-    .unwrap();
-    fs::copy(
-        "tests/data/typical/revocation/filter3.delta",
-        temp.path()
-            .join("revocation/filter3.delta"),
-    )
-    .unwrap();
+    TYPICAL.seed_partial_cache(temp.path());
 
     assert_cmd_snapshot!(
         upki()
@@ -396,12 +652,14 @@ fn typical_incremental_fetch_dry_run() {
     success: true
     exit_code: 0
     ----- stdout -----
-    3 steps required (14 bytes to download)
-    - download 14 bytes from http://127.0.0.1:[PORT]/filter2.delta to "[TEMPDIR]/revocation/filter2.delta"
-    - build index from filters into "[TEMPDIR]/revocation"
+    3 steps required (113 bytes to download)
+    - download 113 bytes from http://127.0.0.1:[PORT]/revocation/filter2.delta to "[TEMPDIR]/revocation/filter2.delta"
+    - build index.bin into "[TEMPDIR]/revocation"
     - save new manifest into "[TEMPDIR]/revocation"
 
     ----- stderr -----
+     INFO upki: using configuration path=[TEMPDIR]/config.toml
+     INFO upki: fetching updates cache=[TEMPDIR]
     "#);
 
     // fetched just the manifest
@@ -423,19 +681,14 @@ fn upki() -> Command {
     cmd
 }
 
-fn http_server(root: &str) -> (TestHttpServer, SettingsBindDropGuard) {
-    let port = rand::rng().random_range(4000..12000);
+fn http_server(root: impl HttpRoot, conditional: bool) -> (TestHttpServer, SettingsBindDropGuard) {
+    let server = TestHttpServer::new(("127.0.0.1", 0), root, conditional).unwrap();
 
-    // add a filter eliding the (random) port in logs
+    // add a filter eliding the (OS-assigned) port in logs
     let mut current_filters = insta::Settings::clone_current();
-    current_filters.add_filter(&format!(":{port}/"), ":[PORT]/");
-    let mut root = PathBuf::from(root);
-    root.push("revocation");
+    current_filters.add_filter(&format!(":{}/", server.port), ":[PORT]/");
 
-    (
-        TestHttpServer::new(("127.0.0.1", port), &root).unwrap(),
-        current_filters.bind_to_scope(),
-    )
+    (server, current_filters.bind_to_scope())
 }
 
 fn list_dir(path: &Path) -> Vec<String> {
@@ -475,7 +728,7 @@ fn write_config(temp: &TempDir, fetch_url: &str) {
         format!(
             "cache-dir=\"{}\"\n\
             [revocation]\n\
-            fetch-url=\"{fetch_url}\"\n",
+            fetch-url=\"{fetch_url}revocation/\"\n",
             temp.path().display(),
         )
         .as_bytes(),
@@ -498,28 +751,36 @@ fn apply_common_filters() -> SettingsBindDropGuard {
 
 pub struct TestHttpServer {
     server: Arc<tiny_http::Server>,
+    port: u16,
     url: String,
     handle: Option<thread::JoinHandle<String>>,
 }
 
 impl TestHttpServer {
-    pub fn new(
+    fn new(
         addr: (&str, u16),
-        server_root: &Path,
+        server_root: impl HttpRoot,
+        conditional: bool,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let server = Arc::new(tiny_http::Server::http(addr)?);
+        let addr = server
+            .server_addr()
+            .to_ip()
+            .ok_or("server is not listening on an IP address")?;
 
         let thread_server = server.clone();
-        let server_root = server_root.to_owned();
 
         let joiner = thread::spawn(move || {
             let mut log = String::new();
 
             for request in thread_server.incoming_requests() {
-                let target = server_root.join(request.url().strip_prefix("/").unwrap());
+                let target = request.url().strip_prefix("/").unwrap();
 
-                let response = match fs::read(&target) {
-                    Ok(data) => tiny_http::Response::from_data(data),
+                let response = match server_root.read(target) {
+                    Ok((_, modified)) if conditional && not_modified(&request, modified) => {
+                        tiny_http::Response::from_data(Vec::new()).with_status_code(304)
+                    }
+                    Ok((data, _)) => tiny_http::Response::from_data(data),
                     Err(e) => tiny_http::Response::from_string(e.to_string()).with_status_code(404),
                 };
                 log.push_str(&format!(
@@ -543,7 +804,8 @@ impl TestHttpServer {
 
         Ok(Self {
             server,
-            url: format!("http://{}:{}/", addr.0, addr.1),
+            port: addr.port(),
+            url: format!("http://{addr}/"),
             handle: Some(joiner),
         })
     }
@@ -567,3 +829,32 @@ impl Drop for TestHttpServer {
         self.server.unblock();
     }
 }
+
+/// Is the resource unmodified according to the request's `If-Modified-Since` header?
+///
+/// A missing or unparseable header means the file is served as usual.
+fn not_modified(request: &tiny_http::Request, modified: SystemTime) -> bool {
+    let mut since = None;
+    for header in request.headers() {
+        if header.field.equiv("If-Modified-Since") {
+            since = Some(header.value.as_str().to_owned());
+            break;
+        }
+    }
+
+    let Some(since) = since else {
+        return false;
+    };
+
+    let Ok(since) = HTTP_DATE.parse_timestamp(&since) else {
+        return false;
+    };
+
+    let modified = modified
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap();
+
+    modified <= since.as_duration().unsigned_abs()
+}
+
+const HTTP_DATE: DateTimeParser = DateTimeParser::new();

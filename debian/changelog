@@ -1,3 +1,9 @@
+upki (1.0.4-0ubuntu1) tenacious; urgency=medium
+
+  * New upstream release
+
+ -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Fri, 27 Nov 2026 17:04:38 +0530
+
 upki (1.0.0~beta.3+repack-0ubuntu2) stonking; urgency=medium
 
   * Fix overflow on 32-bit architecture
