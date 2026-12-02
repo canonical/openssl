@@ -1,10 +1,13 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Source: https://github.com/rust-random/rand
+Source: https://github.com/dtolnay/syn
 
-Files: rust-vendor/rand-0.8.6/*
-Copyright: 2013-2017 The Rust Project Developers
- 2018-2021 Developers of the Rand project
-License: Expat or Apache-2
+Files: rust-vendor/syn-2.0.119/*
+Copyright: David Tolnay <dtolnay@gmail.com>
+License: Apache-2 or Expat
+
+License: Apache-2
+ On Debian systems, the full text of the Apache License Version 2.0
+ can be found in the file `/usr/share/common-licenses/Apache-2.0'.
 
 License: Expat
  Permission is hereby granted, free of charge, to any
@@ -30,7 +33,3 @@ License: Expat
  OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  DEALINGS IN THE SOFTWARE.
-
-License: Apache-2
- On Debian systems, the full text of the Apache License Version 2.0
- can be found in the file `/usr/share/common-licenses/Apache-2.0'.
