@@ -15,11 +15,9 @@ Last-Update: 2026-06-15
  Cargo.toml | 4 ++++
  1 file changed, 4 insertions(+)
 
-diff --git a/Cargo.toml b/Cargo.toml
-index db81620..874736b 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -67,6 +67,10 @@ unused_extern_crates = "warn"
+@@ -66,6 +66,10 @@ unused_extern_crates = "warn"
  unused_import_braces = "warn"
  unused_qualifications = "warn"
  

@@ -6,11 +6,9 @@ Subject: aws-lc-sys: advertise embedded static library to dh-cargo
  rust-vendor/aws-lc-sys/builder/main.rs | 4 ++++
  1 file changed, 4 insertions(+)
 
-diff --git a/rust-vendor/aws-lc-sys/builder/main.rs b/rust-vendor/aws-lc-sys/builder/main.rs
-index 07a03e7..084151c 100644
 --- a/rust-vendor/aws-lc-sys/builder/main.rs
 +++ b/rust-vendor/aws-lc-sys/builder/main.rs
-@@ -1369,6 +1369,10 @@ pub(crate) fn emit_source_build_metadata(manifest_dir: &Path) {
+@@ -1460,6 +1460,10 @@ pub(crate) fn emit_source_build_metadata
      }
  
      println!("cargo:rerun-if-changed=aws-lc/");
@@ -20,4 +18,4 @@ index 07a03e7..084151c 100644
 +    println!("dh-cargo:deb-built-using=aws_lc_{}_crypto=0={}", version, env::var("CARGO_MANIFEST_DIR").unwrap());
  }
  
- fn setup_include_paths(out_dir: &Path, manifest_dir: &Path) -> PathBuf {
+ /// System libraries that AWS-LC itself requires, beyond its own artifacts.
