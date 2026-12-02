@@ -12,8 +12,10 @@ upki (1.0.4-0ubuntu1) tenacious; urgency=medium
   * debian/*.install: Use upstream provided systemd service, timer, and sysusers files.
     This also implies that upki fetches will now run every two hours as
     recommended by upstream instead of the earlier six hours.
+  * d/tests: Use valid test fixtures, because upki now requires these
+    files to be valid.
 
- -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Fri, 27 Nov 2026 17:04:38 +0530
+ -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Mon, 07 Dec 2026 17:45:43 +0530
 
 upki (1.0.0~beta.3+repack-0ubuntu2) stonking; urgency=medium
 
