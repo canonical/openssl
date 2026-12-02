@@ -4,6 +4,8 @@ upki (1.0.4-0ubuntu1) tenacious; urgency=medium
   * rust-vendor: Refresh vendored Rust dependencies
   * d/control: Add systemd to Build-Depends, as upki-cli tests depend on it
   * d/copyright: Refresh copyright information
+  * d/patches: Drop 32-bit overflow and empty OpenSSL store patches as
+    they are now upstream.
 
  -- Shiva Kiran Koninty <shiva.koninty@canonical.com>  Fri, 27 Nov 2026 17:04:38 +0530
 
