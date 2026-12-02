@@ -11,9 +11,7 @@ use crate::crl::crl_signature_err;
 use crate::der::{self, CONSTRUCTED, CONTEXT_SPECIFIC, DerIterator, FromDer, Tag};
 use crate::error::{DerTypeId, Error};
 use crate::public_values_eq;
-#[cfg(feature = "alloc")]
-use crate::signed_data::OwnedSignedData;
-use crate::signed_data::SignedData;
+use crate::signed_data::{self, SignedData};
 use crate::subject_name::GeneralName;
 use crate::verify_cert::{Budget, PathNode, Role};
 use crate::x509::{
@@ -26,7 +24,7 @@ use crate::x509::{
 /// May be either an owned, or a borrowed representation.
 ///
 /// [^1]: <https://www.rfc-editor.org/rfc/rfc5280#section-5>
-#[derive(Debug, Hash)]
+#[derive(Debug)]
 pub enum CertRevocationList<'a> {
     /// An owned representation of a CRL.
     #[cfg(feature = "alloc")]
@@ -129,16 +127,20 @@ impl CertRevocationList<'_> {
         issuer_spki: untrusted::Input<'_>,
         budget: &mut Budget,
     ) -> Result<(), Error> {
-        match self {
-            #[cfg(feature = "alloc")]
-            CertRevocationList::Owned(crl) => crl.signed_data.borrow(),
-            CertRevocationList::Borrowed(crl) => SignedData {
-                data: crl.signed_data.data,
-                algorithm: crl.signed_data.algorithm,
-                signature: crl.signed_data.signature,
+        signed_data::verify_signed_data(
+            supported_sig_algs,
+            issuer_spki,
+            &match self {
+                #[cfg(feature = "alloc")]
+                CertRevocationList::Owned(crl) => crl.signed_data.borrow(),
+                CertRevocationList::Borrowed(crl) => SignedData {
+                    data: crl.signed_data.data,
+                    algorithm: crl.signed_data.algorithm,
+                    signature: crl.signed_data.signature,
+                },
             },
-        }
-        .verify(supported_sig_algs, issuer_spki, budget)
+            budget,
+        )
         .map_err(crl_signature_err)
     }
 
@@ -162,7 +164,7 @@ impl CertRevocationList<'_> {
 ///
 /// [^1]: <https://www.rfc-editor.org/rfc/rfc5280#section-5>
 #[cfg(feature = "alloc")]
-#[derive(Debug, Clone, Hash)]
+#[derive(Debug, Clone)]
 pub struct OwnedCertRevocationList {
     /// A map of the revoked certificates contained in then CRL, keyed by the DER encoding
     /// of the revoked cert's serial number.
@@ -172,7 +174,7 @@ pub struct OwnedCertRevocationList {
 
     issuing_distribution_point: Option<Vec<u8>>,
 
-    signed_data: OwnedSignedData,
+    signed_data: signed_data::OwnedSignedData,
 
     next_update: UnixTime,
 }
@@ -267,12 +269,10 @@ impl<'a> BorrowedCertRevocationList<'a> {
     }
 
     fn remember_extension(&mut self, extension: &Extension<'a>) -> Result<(), Error> {
-        use crate::x509::ExtensionOid::*;
-
         remember_extension(extension, UnknownExtensionPolicy::default(), |id| {
             match id {
                 // id-ce-cRLNumber 2.5.29.20 - RFC 5280 §5.2.3
-                Standard(20) => {
+                20 => {
                     // RFC 5280 §5.2.3:
                     //   CRL verifiers MUST be able to handle CRLNumber values
                     //   up to 20 octets.  Conforming CRL issuers MUST NOT use CRLNumber
@@ -294,17 +294,17 @@ impl<'a> BorrowedCertRevocationList<'a> {
 
                 // id-ce-deltaCRLIndicator 2.5.29.27 - RFC 5280 §5.2.4
                 // We explicitly do not support delta CRLs.
-                Standard(27) => Err(Error::UnsupportedDeltaCrl),
+                27 => Err(Error::UnsupportedDeltaCrl),
 
                 // id-ce-issuingDistributionPoint 2.5.29.28 - RFC 5280 §5.2.4
                 // We recognize the extension and retain its value for use.
-                Standard(28) => {
+                28 => {
                     set_extension_once(&mut self.issuing_distribution_point, || Ok(extension.value))
                 }
 
                 // id-ce-authorityKeyIdentifier 2.5.29.35 - RFC 5280 §5.2.1, §4.2.1.1
                 // We recognize the extension but don't retain its value for use.
-                Standard(35) => Ok(()),
+                35 => Ok(()),
 
                 // Unsupported extension
                 _ => extension.unsupported(UnknownExtensionPolicy::default()),
@@ -314,13 +314,9 @@ impl<'a> BorrowedCertRevocationList<'a> {
 
     fn find_serial(&self, serial: &[u8]) -> Result<Option<BorrowedRevokedCert<'_>>, Error> {
         for revoked_cert_result in self {
-            match revoked_cert_result {
-                Err(e) => return Err(e),
-                Ok(revoked_cert) => {
-                    if revoked_cert.serial_number.eq(serial) {
-                        return Ok(Some(revoked_cert));
-                    }
-                }
+            let revoked_cert = revoked_cert_result?;
+            if revoked_cert.serial_number.eq(serial) {
+                return Ok(Some(revoked_cert));
             }
         }
 
@@ -465,25 +461,6 @@ impl<'a> IntoIterator for &'a BorrowedCertRevocationList<'a> {
     }
 }
 
-impl core::hash::Hash for BorrowedCertRevocationList<'_> {
-    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-        let Self {
-            signed_data,
-            issuer,
-            issuing_distribution_point,
-            revoked_certs,
-            next_update,
-        } = self;
-        signed_data.hash(state);
-        issuer.as_slice_less_safe().hash(state);
-        issuing_distribution_point
-            .map(|i| i.as_slice_less_safe())
-            .hash(state);
-        revoked_certs.as_slice_less_safe().hash(state);
-        next_update.hash(state);
-    }
-}
-
 pub(crate) struct IssuingDistributionPoint<'a> {
     distribution_point: Option<untrusted::Input<'a>>,
     pub(crate) only_contains_user_certs: bool,
@@ -620,10 +597,11 @@ impl<'a> IssuingDistributionPoint<'a> {
             return false; // CRL scope excludes this cert's role.
         }
 
-        let Some(cert_dps) = node.cert.crl_distribution_points() else {
+        let cert_dps = match node.cert.crl_distribution_points() {
             // If the certificate has no distribution points, then the CRL can be authoritative
             // based on the issuer matching and the scope including the cert.
-            return true;
+            None => return true,
+            Some(cert_dps) => cert_dps,
         };
 
         for cert_dp in cert_dps {
@@ -680,7 +658,7 @@ impl<'a> IssuingDistributionPoint<'a> {
 ///
 /// [^1]: <https://www.rfc-editor.org/rfc/rfc5280#section-5>
 #[cfg(feature = "alloc")]
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug)]
 pub struct OwnedRevokedCert {
     /// Serial number of the revoked certificate.
     pub serial_number: Vec<u8>,
@@ -750,17 +728,13 @@ impl<'a> BorrowedRevokedCert<'a> {
     }
 
     fn remember_extension(&mut self, extension: &Extension<'a>) -> Result<(), Error> {
-        use crate::x509::ExtensionOid::*;
-
         remember_extension(extension, UnknownExtensionPolicy::default(), |id| {
             match id {
                 // id-ce-cRLReasons 2.5.29.21 - RFC 5280 §5.3.1.
-                Standard(21) => {
-                    set_extension_once(&mut self.reason_code, || der::read_all(extension.value))
-                }
+                21 => set_extension_once(&mut self.reason_code, || der::read_all(extension.value)),
 
                 // id-ce-invalidityDate 2.5.29.24 - RFC 5280 §5.3.2.
-                Standard(24) => set_extension_once(&mut self.invalidity_date, || {
+                24 => set_extension_once(&mut self.invalidity_date, || {
                     extension.value.read_all(Error::BadDer, UnixTime::from_der)
                 }),
 
@@ -771,7 +745,7 @@ impl<'a> BorrowedRevokedCert<'a> {
                 //   extension.
                 // We choose not to support indirect CRLs and so turn this into a more specific
                 // error rather than simply letting it fail as an unsupported critical extension.
-                Standard(29) => Err(Error::UnsupportedIndirectCrl),
+                29 => Err(Error::UnsupportedIndirectCrl),
 
                 // Unsupported extension
                 _ => extension.unsupported(UnknownExtensionPolicy::default()),
@@ -858,8 +832,8 @@ impl<'a> FromDer<'a> for BorrowedRevokedCert<'a> {
 /// See [RFC 5280 §5.3.1][1]
 ///
 /// [1]: <https://www.rfc-editor.org/rfc/rfc5280#section-5.3.1>
-#[derive(Debug, Clone, Copy, Hash, Eq, PartialEq)]
-#[expect(missing_docs)] // Not much to add above the code name.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[allow(missing_docs)] // Not much to add above the code name.
 pub enum RevocationReason {
     /// Unspecified should not be used, and is instead assumed by the absence of a RevocationReason
     /// extension.
@@ -934,7 +908,7 @@ impl TryFrom<u8> for RevocationReason {
 #[cfg(feature = "alloc")]
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
+    use std::time::Duration;
 
     use pki_types::CertificateDer;
     use std::println;
@@ -1194,7 +1168,7 @@ mod tests {
 
     #[test]
     // redundant clone, clone_on_copy allowed to verify derived traits.
-    #[expect(clippy::redundant_clone)]
+    #[allow(clippy::redundant_clone, clippy::clone_on_copy)]
     fn test_derived_traits() {
         let crl =
             BorrowedCertRevocationList::from_der(include_bytes!("../../tests/crls/crl.valid.der"))

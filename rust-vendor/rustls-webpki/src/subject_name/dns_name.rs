@@ -33,8 +33,9 @@ pub(crate) fn verify_dns_names(reference: &DnsName<'_>, cert: &Cert<'_>) -> Resu
             Err(err) => return Some(Err(err)),
         };
 
-        let GeneralName::DnsName(presented_id) = name else {
-            return None;
+        let presented_id = match name {
+            GeneralName::DnsName(presented) => presented,
+            _ => return None,
         };
 
         match presented_id_matches_reference_id(presented_id, IdRole::Reference, dns_name) {
@@ -45,7 +46,6 @@ pub(crate) fn verify_dns_names(reference: &DnsName<'_>, cert: &Cert<'_>) -> Resu
     });
 
     match result {
-        #[cfg_attr(not(feature = "alloc"), expect(clippy::needless_return))]
         Some(result) => return result,
         #[cfg(feature = "alloc")]
         None => {}
@@ -535,7 +535,7 @@ fn is_valid_dns_id(
 mod tests {
     use super::*;
 
-    #[expect(clippy::type_complexity)]
+    #[allow(clippy::type_complexity)]
     const PRESENTED_MATCHES_REFERENCE: &[(&[u8], &[u8], Result<bool, Error>)] = &[
         (b"", b"a", Err(Error::MalformedDnsIdentifier)),
         (b"a", b"a", Ok(true)),
@@ -912,7 +912,7 @@ mod tests {
     }
 
     // (presented_name, constraint, expected_matches)
-    #[expect(clippy::type_complexity)]
+    #[allow(clippy::type_complexity)]
     const PRESENTED_MATCHES_CONSTRAINT: &[(&[u8], &[u8], Result<bool, Error>)] = &[
         // No absolute presented IDs allowed
         (b".", b"", Err(Error::MalformedDnsIdentifier)),

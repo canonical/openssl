@@ -11,6 +11,7 @@ limit_64 = []
 std = []
 
 [lib]
+name = "crunchy"
 path = "src/lib.rs"
 
 [package]

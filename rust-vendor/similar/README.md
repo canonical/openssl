@@ -34,9 +34,12 @@ fn main() {
 
 ![terminal highlighting](https://raw.githubusercontent.com/mitsuhiko/similar/main/assets/terminal-inline.png)
 
+See the [example output gallery](examples/README.md) for commands and sample
+output from the repository's runnable examples.
+
 ## What's in the box?
 
-* Myers' diff
+* Practical heuristic Myers diff and raw Myers diff
 * Patience diff
 * Hunt-style diff
 * Histogram diff
@@ -45,6 +48,7 @@ fn main() {
 * Line, word, character and grapheme level diffing
 * Text and Byte diffing
 * Unified diff generation
+* Structured three-way line merging with merge and diff3 conflict output
 
 ## no_std Support
 
@@ -62,15 +66,22 @@ Backend selection in `no_std` mode:
 - default (`default-features = false`): `alloc::collections::BTreeMap`
 - `default-features = false, features = ["hashbrown"]`: `hashbrown::HashMap`
 
+## Performance Testing
+
+The repository includes [Criterion and allocation benchmarks](benches/README.md)
+and a [generative performance fuzzer](fuzz/README.md) that isolates every diff
+algorithm, captures stacks on timeouts, and saves reproducible input pairs.
+
 ## Related Projects
 
 * [insta](https://insta.rs) snapshot testing library
 * [similar-asserts](https://github.com/mitsuhiko/similar-asserts) assertion library
+* [similar-rs](https://github.com/Maksim-Burtsev/similar-rs) Python bindings
 
 ## License and Links
 
 * [Documentation](https://docs.rs/similar/)
 * [Upgrading Guide (2.7 to 3.0)](UPGRADING.md)
 * [Issue Tracker](https://github.com/mitsuhiko/similar/issues)
-* [Examples](https://github.com/mitsuhiko/similar/tree/main/examples)
+* [Examples and output gallery](examples/README.md)
 * License: [Apache-2.0](https://github.com/mitsuhiko/similar/blob/main/LICENSE)

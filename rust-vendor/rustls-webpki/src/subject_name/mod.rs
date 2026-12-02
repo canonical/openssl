@@ -34,8 +34,9 @@ pub(crate) fn check_name_constraints(
     path: &PathNode<'_>,
     budget: &mut Budget,
 ) -> Result<(), Error> {
-    let Some(constraints) = constraints else {
-        return Ok(());
+    let constraints = match constraints {
+        Some(input) => input,
+        None => return Ok(()),
     };
 
     fn parse_subtrees<'b>(
@@ -289,7 +290,7 @@ impl<'a> FromDer<'a> for GeneralName<'a> {
         use GeneralName::*;
         use der::{CONSTRUCTED, CONTEXT_SPECIFIC};
 
-        #[expect(clippy::identity_op)]
+        #[allow(clippy::identity_op)]
         const OTHER_NAME_TAG: u8 = CONTEXT_SPECIFIC | CONSTRUCTED | 0;
         const RFC822_NAME_TAG: u8 = CONTEXT_SPECIFIC | 1;
         const DNS_NAME_TAG: u8 = CONTEXT_SPECIFIC | 2;

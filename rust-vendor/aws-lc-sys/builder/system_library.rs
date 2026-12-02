@@ -12,8 +12,9 @@
 
 use crate::fips_probe::verify_fips_install;
 use crate::{
-    crate_env_var_name, emit_rustc_cfg, emit_warning, is_fips_build, is_static_library,
-    link_fips_runtime_check, out_dir, target_env, target_os, Builder, OutputLibType,
+    copy_writable, crate_env_var_name, emit_rustc_cfg, emit_warning, is_fips_build, is_fips_crate,
+    is_static_library, is_unstable, link_fips_runtime_check, out_dir, target_env, target_os,
+    Builder, OutputLibType,
 };
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -100,6 +101,10 @@ pub(crate) struct SystemLib {
     /// bindings lookup, and — most importantly — re-compiling and re-running
     /// the FIPS probe binary.
     validated_bindings: RefCell<Option<PathBuf>>,
+    /// Memoizes the FIPS module version resolved by `validate`, so `link`
+    /// need not re-parse `base.h`. `None` until resolved (or when
+    /// `skip_version_check` bypassed resolution).
+    fips_version: RefCell<Option<u32>>,
 }
 
 impl SystemLib {
@@ -136,6 +141,7 @@ impl SystemLib {
             crypto_lib: RefCell::new(None),
             ssl_lib: RefCell::new(None),
             validated_bindings: RefCell::new(None),
+            fips_version: RefCell::new(None),
         }
     }
 
@@ -274,6 +280,7 @@ impl SystemLib {
             // FIPS gates on the FIPS module version (see MINIMUM_FIPS_VERSION),
             // not the library version string.
             let fips_version = validate_and_resolve_fips_version(include_dir)?;
+            self.fips_version.replace(Some(fips_version));
             if fips_version < MINIMUM_FIPS_VERSION {
                 return Err(format!(
                     "AWS-LC FIPS module version too old: installed FIPS version {fips_version} < \
@@ -286,10 +293,21 @@ impl SystemLib {
             }
         } else {
             let version = validate_and_extract_version(include_dir)?;
-            if !version_at_least(&version, MINIMUM_AWS_LC_VERSION)? {
+            let minimum = minimum_aws_lc_version();
+            if !version_at_least(&version, minimum)? {
+                // Point out when the stricter `unstable` floor is the reason,
+                // since disabling that feature may be an option for the user.
+                let qualifier = if is_unstable() {
+                    format!(
+                        " (required by the `unstable` feature; \
+                         {MINIMUM_AWS_LC_VERSION} without it)"
+                    )
+                } else {
+                    String::new()
+                };
                 return Err(format!(
                     "AWS-LC version too old: installed {version} < minimum supported \
-                     {MINIMUM_AWS_LC_VERSION}.\n\
+                     {minimum}{qualifier}.\n\
                      Please upgrade AWS-LC or unset {} to build from source.\n\
                      To bypass this check (not recommended), set {}=1",
                     crate_env_var_name("SYSTEM_DIR"),
@@ -302,9 +320,9 @@ impl SystemLib {
             resolve_bindings(self.layout.bindings_prefix.as_deref(), &self.bindings_file)?;
 
         if is_fips_build() {
-            // Verify the supplied FIPS library is a usable FIPS module before
-            // committing to it. The matching startup self-check link directive
-            // is emitted later, in `link`.
+            // This may execute code from the trusted FIPS candidate before
+            // validation completes. See `system_detect` for the trust model. The
+            // matching startup self-check link directive is emitted in `link`.
             verify_fips_install(
                 self.manifest_dir.as_path(),
                 include_dir,
@@ -342,8 +360,7 @@ impl SystemLib {
             .ok_or("libcrypto parent directory not found")?;
         let include_dir = &self.layout.include_dir;
 
-        std::fs::copy(&bindings, out_dir().join("bindings.rs"))
-            .map_err(|e| format!("Failed to copy bindings from {}: {}", bindings.display(), e))?;
+        copy_writable(&bindings, &out_dir().join("bindings.rs"))?;
         emit_warning(format!(
             "Using pre-generated bindings from: {}",
             bindings.display()
@@ -355,6 +372,19 @@ impl SystemLib {
             self.layout.marker_dir.display()
         ));
 
+        if is_fips_crate() {
+            // Only aws-lc-fips-sys consumes the generated constant; a
+            // FIPS aws-lc-sys build reports 0.
+            let fips_version = if let Some(version) = *self.fips_version.borrow() {
+                version
+            } else {
+                emit_warning(
+                    "AWS-LC version check skipped; aws_lc_rs::fips_version() will report None.",
+                );
+                0
+            };
+            write_fips_version(fips_version)?;
+        }
         if is_fips_build() {
             // The FIPS module itself was already verified in `validate`; here
             // we only add the startup self-check.
@@ -369,18 +399,52 @@ impl SystemLib {
         let optional_ssl_lib = self.ssl_lib.borrow();
         let kind = crypto_lib.lib_type.rust_lib_type();
         println!("cargo:rustc-link-search=native={}", lib_dir.display());
+        println!("cargo:libdir={}", lib_dir.display());
         println!("cargo:libcrypto={}", crypto_lib.name);
-        println!("cargo:rustc-link-lib={kind}={}", crypto_lib.name);
+        println!("cargo:libcrypto_path={}", crypto_lib.path.display());
+        println!("cargo:link_kind={kind}");
+        let crypto_kind = crypto_link_kind(&crypto_lib.lib_type, is_fips_build());
+        println!("cargo:rustc-link-lib={crypto_kind}={}", crypto_lib.name);
         if let Some(ssl_lib) = optional_ssl_lib.as_ref() {
+            // `link_kind` (above) describes libcrypto. Without a requested lib
+            // type the two libraries could in principle resolve to different
+            // types; warn rather than export misleading metadata.
+            if ssl_lib.lib_type != crypto_lib.lib_type {
+                emit_warning(format!(
+                    "libcrypto ({}) and libssl ({}) resolved to different library types; \
+                     the exported link_kind describes libcrypto only",
+                    crypto_lib.lib_type.description(),
+                    ssl_lib.lib_type.description(),
+                ));
+            }
             println!("cargo:rustc-link-lib={kind}={}", ssl_lib.name);
             println!("cargo:libssl={}", ssl_lib.name);
+            println!("cargo:libssl_path={}", ssl_lib.path.display());
             println!("cargo:rerun-if-changed={}", ssl_lib.path.display());
         }
 
+        // After the libcrypto/libssl directives: GNU ld needs the providers to
+        // follow the archive that references them.
+        crate::emit_system_libs_metadata();
+
         println!("cargo:include={}", include_dir.display());
+        println!("cargo:root={}", self.layout.marker_dir.display());
 
         println!("cargo:rerun-if-changed={}", include_dir.display());
         println!("cargo:rerun-if-changed={}", crypto_lib.path.display());
+    }
+}
+
+fn crypto_link_kind(lib_type: &OutputLibType, fips_build: bool) -> &str {
+    if fips_build && *lib_type == OutputLibType::Static {
+        // rustc links the packed +whole-archive runtime check after the rlibs.
+        // Ordinary bundling puts crypto in an earlier rlib, where a one-pass
+        // linker can miss FIPS_mode when LTO removes the Rust references. Pack
+        // crypto too, so it follows the check. Unlike -bundle, this also keeps
+        // the native library in downstream Rust staticlib outputs.
+        "static:+whole-archive"
+    } else {
+        lib_type.rust_lib_type()
     }
 }
 
@@ -388,21 +452,59 @@ impl SystemLib {
 // Header validation / version extraction
 // =============================================================================
 
-/// Minimum AWS-LC (mainline) version supported via the system-library path,
-/// for the non-FIPS `aws-lc-sys` crate. `1.68.0` is the first release that can
-/// emit Rust bindings (`-DGENERATE_RUST_BINDINGS=ON`), which the
-/// system-library path consumes. A declared floor (not derived from the
-/// bundled submodule) whose support is proven by CI; bump it and the CI pin
-/// together. See `.github/workflows/system-lib-tests.yml`.
-const MINIMUM_AWS_LC_VERSION: &str = "1.68.0";
+// Minimum AWS-LC versions supported via the system-library path, for the
+// non-FIPS `aws-lc-sys` crate. These are declared floors (not derived from the
+// bundled submodule) whose support is proven by CI.
+//
+// To bump a floor, update three things together:
+//   1. the constant below;
+//   2. the `ref` of its leg in the `test-minimum-version` matrix in
+//      `.github/workflows/system-lib-tests.yml` (CI verifies the pinned build
+//      reports exactly the declared version);
+//   3. its row in the table in `aws-lc-sys/README.md` (checked by
+//      `test_readme_documents_minimum_versions`).
+// The unit tests derive their boundary values from the constants and need no
+// edits.
+
+/// Floor with default features.
+///
+/// `4.2.0` is a release on the FIPS 4.x LTS branch (`fips-2025-09-12-lts`,
+/// cut from mainline at v1.61.0), so installs built from that branch are
+/// accepted alongside mainline (5.x). Mainline and LTS version lines never
+/// overlap (see AWS-LC's `VERSIONING.md`), so a plain tuple comparison
+/// suffices.
+const MINIMUM_AWS_LC_VERSION: &str = "4.2.0";
+
+/// Floor when the `unstable` feature is enabled; never lower than
+/// `MINIMUM_AWS_LC_VERSION`.
+///
+/// Unstable aws-lc-rs APIs wrap functionality that lands on AWS-LC mainline
+/// first and may be absent from the FIPS LTS branch, so this floor tracks
+/// mainline (5.x). `5.6.0` is the first release with Keccak-256
+/// (`EVP_keccak256`, aws/aws-lc#3245), which backs the unstable Keccak-256
+/// digest (aws/aws-lc-rs#1266). The `5.7.0` floor also includes the
+/// `EVP_DecryptUpdate` output-boundary fix (aws/aws-lc#3460). Bump it whenever
+/// an unstable API or required fix depends on a newer mainline release.
+const MINIMUM_AWS_LC_VERSION_UNSTABLE: &str = "5.7.0";
+
+/// The library-version floor in effect for this build.
+fn minimum_aws_lc_version() -> &'static str {
+    if is_unstable() {
+        MINIMUM_AWS_LC_VERSION_UNSTABLE
+    } else {
+        MINIMUM_AWS_LC_VERSION
+    }
+}
 
 /// Minimum AWS-LC FIPS *module* version supported via the system-library path,
 /// for `aws-lc-fips-sys`. The FIPS version (aws/aws-lc#3211) is decoupled from
 /// the library version and increases monotonically across FIPS branches, so it
 /// is a stable basis for comparison.
 ///
-/// TODO: bump to `4` when switching to the `fips-2025-09-12-lts` branch.
-const MINIMUM_FIPS_VERSION: u32 = 3;
+/// FIPS 4.x (`fips-2025-09-12-lts`) is the floor: aws-lc-rs unconditionally
+/// references symbols (e.g. ML-DSA/PQDSA) that older FIPS modules do not
+/// provide.
+const MINIMUM_FIPS_VERSION: u32 = 4;
 
 /// Finds the first `#define <name> ...` line in `base.h` content and returns
 /// the value token following the macro name (or `""` for a bare `#define
@@ -454,6 +556,23 @@ fn validate_and_extract_version(include_dir: &Path) -> Result<String, String> {
 fn validate_and_resolve_fips_version(include_dir: &Path) -> Result<u32, String> {
     let (base_h, content) = read_and_validate_base_h(include_dir)?;
     resolve_fips_version(&base_h, &content)
+}
+
+/// Resolves the FIPS module version from `base.h` and generates the constant
+/// consumed by `aws-lc-fips-sys::fips_version()`. Used by the source-build
+/// path; the system-library path reuses the version resolved by `validate`.
+pub(crate) fn emit_fips_version(include_dir: &Path) -> Result<(), String> {
+    let (base_h, content) = read_and_validate_base_h(include_dir)?;
+    let fips_version = resolve_fips_version(&base_h, &content)?;
+    write_fips_version(fips_version)
+}
+
+/// Writes `OUT_DIR/fips_version.rs`: a bare `u32` literal that `include!`
+/// expands in const context, keeping `fips_version()` a `const fn`.
+pub(crate) fn write_fips_version(fips_version: u32) -> Result<(), String> {
+    let dest = out_dir().join("fips_version.rs");
+    std::fs::write(&dest, format!("{fips_version}\n"))
+        .map_err(|e| format!("Failed to write {}: {e}", dest.display()))
 }
 
 /// Extracts `AWSLC_VERSION_NUMBER_STRING` from already-loaded `base.h`
@@ -657,9 +776,12 @@ fn is_msvc() -> bool {
 /// `{name}.lib`. The two are disambiguated by `msvc_has_sibling_dll`: if
 /// `../bin/{name}.dll` exists, the `.lib` is an import library (dynamic);
 /// otherwise it is a real static archive.
+///
+/// On MinGW, the runtime DLL is installed to `bin/` rather than `lib_dir`, so
+/// the import library `lib{name}.dll.a` is the only artifact to look for here.
 fn probe_lib(lib_dir: &Path, name: &str, lib_type: OutputLibType) -> Option<PathBuf> {
     let want_dynamic = matches!(lib_type, OutputLibType::Dynamic);
-    let path = lib_dir.join(lib_filename(name, lib_type));
+    let path = lib_dir.join(lib_type.library_filename(name));
     if !path.exists() {
         return None;
     }
@@ -671,34 +793,10 @@ fn probe_lib(lib_dir: &Path, name: &str, lib_type: OutputLibType) -> Option<Path
     Some(path)
 }
 
-/// Returns the platform-specific filename for a library named `base` of the
-/// given linkage type.
-///
-/// On MSVC, both real static archives and DLL import libraries are named
-/// `{base}.lib`, so this function returns that name for either linkage. The
-/// two are disambiguated at probe time inside `probe_lib` via the sibling
-/// `../bin/{base}.dll` check.
-fn lib_filename(base: &str, lib_type: OutputLibType) -> String {
-    if is_msvc() {
-        return format!("{base}.lib");
-    }
-
-    match lib_type {
-        OutputLibType::Static => format!("lib{base}.a"),
-        OutputLibType::Dynamic => match target_os().as_str() {
-            // MinGW: the runtime DLL lives in bin/, not lib_dir. The import
-            // library lib{base}.dll.a is the only artifact in lib_dir.
-            "windows" => format!("lib{base}.dll.a"),
-            "macos" | "ios" | "tvos" => format!("lib{base}.dylib"),
-            _ => format!("lib{base}.so"),
-        },
-    }
-}
-
 /// Comma-separated list of platform-appropriate filenames the resolver looks
-/// for. Used purely for error messages. Note that on MSVC `lib_filename`
-/// produces the same `{base}.lib` for either linkage, so the `filter`
-/// argument doesn't change the resulting list there (deduplicated below).
+/// for. Used purely for error messages. On MSVC `library_filename` returns the
+/// same `{base}.lib` for either linkage, so `filter` doesn't change the
+/// resulting list there (deduplicated below).
 fn expected_lib_filenames(candidates: &[&str], filter: Option<OutputLibType>) -> String {
     let lib_types: &[OutputLibType] = match filter {
         Some(OutputLibType::Static) => &[OutputLibType::Static],
@@ -708,7 +806,7 @@ fn expected_lib_filenames(candidates: &[&str], filter: Option<OutputLibType>) ->
     let mut names: Vec<String> = Vec::new();
     for &lt in lib_types {
         for base in candidates {
-            let name = lib_filename(base, lt);
+            let name = lt.library_filename(base);
             if !names.contains(&name) {
                 names.push(name);
             }

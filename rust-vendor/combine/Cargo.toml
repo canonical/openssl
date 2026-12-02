@@ -68,7 +68,7 @@ version = "0.5"
 
 [dev-dependencies.criterion]
 default-features = false
-version = "0.3"
+version = "0.7"
 
 [dev-dependencies.futures-03-dep]
 package = "futures"
@@ -78,14 +78,14 @@ version = "0.3.1"
 version = "1.0"
 
 [dev-dependencies.partial-io]
-features = ["tokio", "quickcheck"]
-version = "0.3"
+features = ["tokio", "quickcheck1"]
+version = "0.5"
 
 [dev-dependencies.quick-error]
-version = "1.0"
+version = "2.0"
 
 [dev-dependencies.quickcheck]
-version = "0.6"
+version = "1"
 
 [dev-dependencies.tokio-02-dep]
 features = ["fs", "io-driver", "io-util", "macros"]
@@ -114,20 +114,27 @@ tokio-02 = ["pin-project", "std", "tokio-02-dep", "futures-core-03", "pin-projec
 tokio-03 = ["pin-project", "std", "tokio-03-dep", "futures-core-03", "pin-project-lite"]
 
 [lib]
+name = "combine"
 path = "src/lib.rs"
 
 [package]
 authors = ["Markus Westerlind <marwes91@gmail.com>"]
+autobenches = false
+autobins = false
+autoexamples = false
+autolib = false
+autotests = false
 categories = ["parsing", "no-std"]
 description = "Fast parser combinators on arbitrary streams with zero-copy support."
 documentation = "https://docs.rs/combine"
 edition = "2018"
+include = ["Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE", "src/**/*.rs"]
 keywords = ["parser", "parsing", "combinators", "ll"]
 license = "MIT"
 name = "combine"
 readme = "README.md"
 repository = "https://github.com/Marwes/combine"
-version = "4.6.7"
+version = "4.6.9"
 
 [package.metadata.docs.rs]
 all-features = true

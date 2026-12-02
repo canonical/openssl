@@ -1,41 +1,24 @@
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Add;
 
-use chrono::{Duration, NaiveDate, Utc};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Span, ZonedDateTime};
 use num_bigint::BigUint;
 use pki_types::pem::PemObject;
 use pki_types::CertificateDer;
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use url::Url;
 
 // Fetch root certificate data from the CCADB server.
 //
 // Returns an ordered BTreeMap of the root certificates, keyed by the SHA256 fingerprint of the
 // certificate. Panics if there are any duplicate fingerprints.
 pub async fn fetch_ccadb_roots() -> BTreeMap<String, CertificateMetadata> {
-    // Configure a Reqwest client that only trusts the CA certificate expected to be the
-    // root of trust for the CCADB server.
-    //
-    // If we see Unknown CA TLS validation failures from the Reqwest client in the future it
-    // likely indicates that the upstream service has changed certificate authorities. In this
-    // case the vendored root CA will need to be updated. You can find the current root in use with
-    // Chrome by:
-    //  1. Navigating to `https://ccadb-public.secure.force.com/mozilla/`
-    //  2. Clicking the lock icon.
-    //  3. Clicking "Connection is secure"
-    //  4. Clicking "Certificate is valid"
-    //  5. Clicking the "Details" tab.
-    //  6. Selecting the topmost "System Trust" entry.
-    //  7. Clicking "Export..." and saving the certificate to `webpki-roots/webpki-ccadb/src/data/`.
-    //  8. Committing the updated .pem root CA, and updating the `include_bytes!` path.
-    let root = include_bytes!("data/DigiCertGlobalRootCA.pem");
-    let root = reqwest::Certificate::from_pem(root).unwrap();
-    let client = reqwest::Client::builder()
-        .user_agent(format!("webpki-ccadb/v{}", env!("CARGO_PKG_VERSION")))
-        .add_root_certificate(root)
-        .build()
-        .unwrap();
-
+    let client = build_client(DIGI_CERT_GLOBAL_ROOT_G2).expect("failed to build reqwest client");
     let ccadb_url =
         "https://ccadb.my.salesforce-sites.com/mozilla/IncludedCACertificateReportPEMCSV";
     eprintln!("fetching {ccadb_url}...");
@@ -137,7 +120,7 @@ impl CertificateMetadata {
             (true, None) => true,
             // Trust bit, populated distrust after - check if we're within the grace period.
             (true, Some(distrust_after)) => {
-                Utc::now().naive_utc() < distrust_after.add(Duration::days(398)).into()
+                ZonedDateTime::now().date() < distrust_after.add(Span::new().days(398))
             }
         }
     }
@@ -166,6 +149,10 @@ impl CertificateMetadata {
                 // GeneralSubtrees
                 writer.write_sequence(|writer| {
                     for included_subtree in included_subtrees {
+                        if included_subtree.trim().is_empty() {
+                            continue;
+                        }
+
                         // base GeneralName
                         writer.next().write_sequence(|writer| {
                             writer
@@ -188,11 +175,11 @@ impl CertificateMetadata {
 
     /// Return the NaiveDate after which this certificate should not be trusted for TLS (if any).
     /// Panics if there is a distrust for TLS after date value that can not be parsed.
-    fn tls_distrust_after(&self) -> Option<NaiveDate> {
+    fn tls_distrust_after(&self) -> Option<Date> {
         match &self.distrust_for_tls_after_date {
             date if date.is_empty() => None,
             date => Some(
-                NaiveDate::parse_from_str(date, "%Y.%m.%d")
+                Date::strptime("%Y.%m.%d", date)
                     .unwrap_or_else(|_| panic!("invalid distrust for tls after date: {date:?}")),
             ),
         }
@@ -281,17 +268,265 @@ impl From<&str> for TrustBits {
     }
 }
 
-static EXCLUDED_FINGERPRINTS: &[&str] = &[
-    // CN=GLOBALTRUST 2020 O=e-commerce monitoring GmbH
-    // This CA is being distrusted by the Mozilla root program for TLS certificates issued after 2024.06.30.
-    // but since it has <100 extant trusted certificates we exclude it from the generated root bundle
-    // immediately.
-    "9A296A5182D1D451A2E37F439B74DAAFA267523329F90F9A0D2007C334E23C9A",
-];
+pub async fn crl_hosts(store: RootStore) -> Result<HashSet<String>, Box<dyn core::error::Error>> {
+    let ccadb_url = "https://ccadb.my.site.com/services/apexrest/v1/allcertificaterecords";
+    let client = build_client(ISRG_ROOT_X2)?;
+
+    let mut records = HashSet::default();
+    let mut page_number = 1;
+    let mut decade = 2000;
+
+    let now = ZonedDateTime::now().with_time_zone(TimeZone::UTC);
+    let last_decade = (now.year() / 10 * 10) as u16;
+    let today = now.date();
+    loop {
+        let input = AllCertificateRecordsRequest {
+            filters: Some(AllCertificateRecordsRequestFilters {
+                not_before_decade: Some(decade),
+                page_number,
+            }),
+            field_sets: vec![
+                AllCertificateRecordsRequestFieldSet::PertainingToCertificatesIssued,
+                AllCertificateRecordsRequestFieldSet::Capabilities,
+            ],
+        };
+
+        let req = client.post(ccadb_url).json(&input).build()?;
+        let rsp = client.execute(req).await?.error_for_status()?;
+        let json = rsp.text().await?;
+        let data = serde_json::from_str::<AllCertificateRecordsResponse>(&json)?;
+        for info in data.data {
+            if info.certificate_data.valid_to < today
+                || !matches!(
+                    info.trusted(store),
+                    StoreStatus::Trusted | StoreStatus::Included
+                )
+                || !info.for_tls()
+            {
+                continue;
+            }
+
+            let Some(pertaining) = info.pertaining_to_certificates_issued else {
+                continue;
+            };
+
+            let iter = pertaining
+                .all_full_crl_urls
+                .iter()
+                .chain(pertaining.partitioned_crls.iter());
+            for url in iter {
+                if url.trim().is_empty() {
+                    continue;
+                }
+
+                let Ok(url) = Url::parse(url) else {
+                    println!("invalid URL: {url}");
+                    continue;
+                };
+
+                if let Some(host) = url.host_str() {
+                    records.insert(host.to_string());
+                }
+            }
+        }
+
+        page_number += 1;
+        if data.meta.pagination.current_page_number < data.meta.pagination.total_pages {
+            continue;
+        }
+
+        if decade >= last_decade {
+            break;
+        }
+
+        decade += 10;
+        page_number = 1;
+    }
+
+    Ok(records)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct AllCertificateRecordsResponse {
+    meta: AllCertificateRecordsResponseMeta,
+    data: Vec<RecordData>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct RecordData {
+    root_store_status: RootStoreStatus,
+    certificate_data: CertificateData,
+    pertaining_to_certificates_issued: Option<PertainingToCertificatesIssued>,
+    capabilities: Option<Capabilities>,
+}
+
+impl RecordData {
+    fn trusted(&self, store: RootStore) -> StoreStatus {
+        match store {
+            RootStore::Apple => self.root_store_status.apple_status,
+            RootStore::Chrome => self.root_store_status.chrome_status,
+            RootStore::Microsoft => self.root_store_status.microsoft_status,
+            RootStore::Mozilla => self.root_store_status.mozilla_status,
+        }
+    }
+
+    fn for_tls(&self) -> bool {
+        match &self.capabilities {
+            Some(capabilities) => capabilities.tls_capable || capabilities.tls_ev_capable,
+            None => false,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct RootStoreStatus {
+    apple_status: StoreStatus,
+    chrome_status: StoreStatus,
+    microsoft_status: StoreStatus,
+    mozilla_status: StoreStatus,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+enum StoreStatus {
+    Trusted,
+    #[serde(rename = "Not Trusted")]
+    NotTrusted,
+    #[serde(rename = "Not Included")]
+    NotIncluded,
+    #[serde(rename = "Not Yet Included")]
+    NotYetIncluded,
+    Disabled,
+    Included,
+    NotBefore,
+    Removed,
+    Blocked,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct CertificateData {
+    valid_to: Date,
+}
+
+#[derive(Debug, Deserialize)]
+struct PertainingToCertificatesIssued {
+    #[serde(rename = "JSONArrayOfAllFullCRLURLs", deserialize_with = "json_string")]
+    all_full_crl_urls: Vec<String>,
+    #[serde(
+        rename = "JSONArrayOfPartitionedCRLs",
+        deserialize_with = "json_string"
+    )]
+    partitioned_crls: Vec<String>,
+}
+
+fn json_string<'de, D: serde::Deserializer<'de>, T: DeserializeOwned + Default>(
+    deserializer: D,
+) -> Result<T, D::Error> {
+    let s = <Cow<'de, str>>::deserialize(deserializer)?;
+    if s.is_empty() || s == "\"\"" {
+        return Ok(T::default());
+    }
+
+    serde_json::from_str(s.as_ref()).map_err(serde::de::Error::custom)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Capabilities {
+    #[serde(rename = "TLSCapable")]
+    tls_capable: bool,
+    #[serde(rename = "TLSEVCapable")]
+    tls_ev_capable: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct AllCertificateRecordsResponseMeta {
+    pagination: AllCertificateRecordsResponsePagination,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct AllCertificateRecordsResponsePagination {
+    total_pages: u16,
+    current_page_number: u16,
+}
+
+#[derive(Debug, Serialize)]
+struct AllCertificateRecordsRequest {
+    filters: Option<AllCertificateRecordsRequestFilters>,
+    #[serde(rename = "fieldSets")]
+    field_sets: Vec<AllCertificateRecordsRequestFieldSet>,
+}
+
+#[derive(Debug, Serialize)]
+struct AllCertificateRecordsRequestFilters {
+    #[serde(rename = "notBeforeDecade")]
+    not_before_decade: Option<u16>,
+    #[serde(rename = "PageNumber")]
+    page_number: u16,
+}
+
+/// Field sets that can be requested as part of an [`AllCertificateRecordsRequest`].
+///
+/// https://github.com/mozilla/CCADB-Tools/blob/master/API_AllCertificateRecords/README.md#3-dynamic-field-sets
+#[derive(Debug, Serialize)]
+enum AllCertificateRecordsRequestFieldSet {
+    Capabilities,
+    PertainingToCertificatesIssued,
+}
+
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RootStore {
+    Apple,
+    Chrome,
+    Microsoft,
+    Mozilla,
+}
+
+/// Build a reqwest client that only trusts the CA certificate authenticating the CCADB server
+fn build_client(root_pem: &str) -> Result<reqwest::Client, reqwest::Error> {
+    // If we see Unknown CA TLS validation failures from the Reqwest client in the future it
+    // likely indicates that the upstream service has changed certificate authorities. In this
+    // case the vendored root CA will need to be updated. You can find the current root in use with
+    // Chrome by:
+    //  1. Navigating to `https://ccadb.my.salesforce-sites.com/mozilla/`
+    //  2. Clicking the lock icon.
+    //  3. Clicking "Connection is secure"
+    //  4. Clicking "Certificate is valid"
+    //  5. Clicking the "Details" tab.
+    //  6. Selecting the topmost "System Trust" entry.
+    //  7. Clicking "Export..." and saving the certificate to `webpki-roots/webpki-ccadb/src/data/`.
+    //  8. Committing the updated .pem root CA, and updating the `include_bytes!` path.
+    let root = reqwest::Certificate::from_pem(root_pem.as_bytes())?;
+    reqwest::Client::builder()
+        .user_agent(format!("webpki-ccadb/v{}", env!("CARGO_PKG_VERSION")))
+        .tls_certs_only([root])
+        .build()
+}
+
+// https://letsencrypt.org/certs/isrg-root-x2-cross-signed.pem
+const ISRG_ROOT_X2: &str = include_str!("data/isrg-root-x2-cross-signed.pem");
+const DIGI_CERT_GLOBAL_ROOT_G2: &str = include_str!("data/DigiCertGlobalRootG2.pem");
+
+static EXCLUDED_FINGERPRINTS: &[&str] = &[];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn test_crl_hosts() {
+        let hosts = crl_hosts(RootStore::Chrome).await.unwrap();
+        dbg!(&hosts);
+        assert!(hosts.contains("x2.c.lencr.org"));
+        assert!(hosts.contains("crl.apple.com"));
+        assert!(hosts.contains("crl.pki.goog"));
+    }
 
     #[test]
     fn test_trusted_for_tls() {
@@ -322,23 +557,61 @@ mod tests {
         assert!(!metadata.trusted_for_tls());
 
         // Trust bit set for Websites, distrust date in the future.
-        let now = Utc::now().naive_utc();
-        let future_distrust = now.add(Duration::days(365 * 5));
-        metadata.distrust_for_tls_after_date = future_distrust.format("%Y.%m.%d").to_string();
+        let now = ZonedDateTime::now().with_time_zone(TimeZone::UTC);
+        let future_distrust = now.clone().add(Span::new().years(365 * 5));
+        metadata.distrust_for_tls_after_date = future_distrust.strftime("%Y.%m.%d").to_string();
         assert!(metadata.trusted_for_tls());
 
         // Trust bit set for Websites, distrust date has passed, but within grace period.
-        let past_distrust = now.add(Duration::days(-397));
-        metadata.distrust_for_tls_after_date = past_distrust.format("%Y.%m.%d").to_string();
+        let past_distrust = now.clone().add(Span::new().days(-397));
+        metadata.distrust_for_tls_after_date = past_distrust.strftime("%Y.%m.%d").to_string();
         assert!(metadata.trusted_for_tls());
 
         // Trust bit set for Websites, distrust date has passed, outside grace period.
-        let past_distrust = now.add(Duration::days(-398));
-        metadata.distrust_for_tls_after_date = past_distrust.format("%Y.%m.%d").to_string();
+        let past_distrust = now.add(Span::new().days(-398));
+        metadata.distrust_for_tls_after_date = past_distrust.strftime("%Y.%m.%d").to_string();
         assert!(!metadata.trusted_for_tls());
 
-        // Certificate FP is excluded.
-        metadata.sha256_fingerprint = EXCLUDED_FINGERPRINTS[0].to_string();
-        assert!(!metadata.trusted_for_tls());
+        if let Some(excluded_fp) = EXCLUDED_FINGERPRINTS.first() {
+            // Certificate FP is excluded.
+            metadata.sha256_fingerprint = excluded_fp.to_string();
+            assert!(!metadata.trusted_for_tls());
+        }
+    }
+
+    #[test]
+    fn test_mozilla_applied_constraints() {
+        let mut metadata = CertificateMetadata {
+            common_name_or_certificate_name: "Test".to_string(),
+            certificate_serial_number: "1".to_string(),
+            sha256_fingerprint: "1".to_string(),
+            trust_bits: "Websites".to_string(),
+            distrust_for_tls_after_date: "".to_string(),
+            test_website_revoked: "".to_string(),
+            mozilla_applied_constraints: "".to_string(),
+            pem_info: "".to_string(),
+        };
+        // No constraints.
+        assert_eq!(metadata.mozilla_applied_constraints(), None);
+
+        // permittedSubtrees [0] { GeneralSubtree { dNSName [2] ".tr" } }
+        let expected = b"\xa0\x07\x30\x05\x82\x03.tr".to_vec();
+
+        // Single constraint.
+        metadata.mozilla_applied_constraints = "*.tr".to_string();
+        assert_eq!(
+            metadata.mozilla_applied_constraints(),
+            Some(expected.clone())
+        );
+
+        // Empty subtrees (trailing, leading or repeated separators) are skipped.
+        for constraints in ["*.tr,", "*.tr, ", ",*.tr", "*.tr,,", " ,*.tr"] {
+            metadata.mozilla_applied_constraints = constraints.to_string();
+            assert_eq!(
+                metadata.mozilla_applied_constraints(),
+                Some(expected.clone()),
+                "{constraints:?}"
+            );
+        }
     }
 }

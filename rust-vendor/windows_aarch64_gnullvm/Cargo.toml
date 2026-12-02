@@ -1,4 +1,5 @@
 [lib]
+name = "windows_aarch64_gnullvm"
 path = "src/lib.rs"
 
 [package]

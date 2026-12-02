@@ -22,7 +22,7 @@ use crate::public_values_eq;
 use crate::signed_data::SignedData;
 use crate::subject_name::{GeneralName, NameIterator, WildcardDnsNameRef};
 use crate::x509::{
-    DistributionPointName, Extension, ExtensionOid, UnknownExtensionPolicy, remember_extension,
+    DistributionPointName, Extension, SCT_LIST_OID, UnknownExtensionPolicy, remember_extension,
     set_extension_once,
 };
 
@@ -67,7 +67,7 @@ impl<'a> Cert<'a> {
             cert_der.read_all(Error::TrailingData(DerTypeId::Certificate), |cert_der| {
                 der::nested(
                     cert_der,
-                    Tag::Sequence,
+                    der::Tag::Sequence,
                     Error::TrailingData(DerTypeId::SignedData),
                     |der| {
                         // limited to SEQUENCEs of size 2^16 or less.
@@ -83,7 +83,7 @@ impl<'a> Cert<'a> {
 
                 let serial = lenient_certificate_serial_number(tbs)?;
 
-                let signature = der::expect_tag(tbs, Tag::Sequence)?;
+                let signature = der::expect_tag(tbs, der::Tag::Sequence)?;
                 // TODO: In mozilla::pkix, the comparison is done based on the
                 // normalized value (ignoring whether or not there is an optional NULL
                 // parameter for RSA-based algorithms), so this may be too strict.
@@ -91,10 +91,10 @@ impl<'a> Cert<'a> {
                     return Err(Error::SignatureAlgorithmMismatch);
                 }
 
-                let issuer = der::expect_tag(tbs, Tag::Sequence)?;
-                let validity = der::expect_tag(tbs, Tag::Sequence)?;
-                let subject = der::expect_tag(tbs, Tag::Sequence)?;
-                let spki = der::expect_tag(tbs, Tag::Sequence)?;
+                let issuer = der::expect_tag(tbs, der::Tag::Sequence)?;
+                let validity = der::expect_tag(tbs, der::Tag::Sequence)?;
+                let subject = der::expect_tag(tbs, der::Tag::Sequence)?;
+                let spki = der::expect_tag(tbs, der::Tag::Sequence)?;
 
                 // In theory there could be fields [1] issuerUniqueID and [2]
                 // subjectUniqueID, but in practice there never are, and to keep the
@@ -120,24 +120,6 @@ impl<'a> Cert<'a> {
                     der: CertificateDer::from(cert_der.as_slice_less_safe()),
                 };
 
-                // Skip over optional and unhandled:
-                //
-                // issuerUniqueID  [1]  IMPLICIT UniqueIdentifier OPTIONAL,
-                //                      -- If present, version MUST be v2 or v3
-                // subjectUniqueID [2]  IMPLICIT UniqueIdentifier OPTIONAL,
-                //                      -- If present, version MUST be v2 or v3
-                for (tag, id) in [
-                    (Tag::ContextSpecificPrimitive1, DerTypeId::IssuerUniqueId),
-                    (Tag::ContextSpecificPrimitive2, DerTypeId::SubjectUniqueId),
-                ] {
-                    if tbs.peek(tag.into()) {
-                        der::nested(tbs, tag, Error::TrailingData(id), |tagged| {
-                            tagged.skip_to_end();
-                            Ok(())
-                        })?;
-                    }
-                }
-
                 // When used to read X509v3 Certificate.tbsCertificate.extensions, we allow
                 // the extensions to be empty.  This is in spite of RFC5280:
                 //
@@ -151,13 +133,13 @@ impl<'a> Cert<'a> {
                 if !tbs.at_end() {
                     der::nested(
                         tbs,
-                        Tag::ContextSpecificConstructed3,
+                        der::Tag::ContextSpecificConstructed3,
                         Error::TrailingData(DerTypeId::CertificateExtensions),
                         |tagged| {
                             der::nested_of_mut(
                                 tagged,
-                                Tag::Sequence,
-                                Tag::Sequence,
+                                der::Tag::Sequence,
+                                der::Tag::Sequence,
                                 Error::TrailingData(DerTypeId::Extension),
                                 ALLOW_EMPTY,
                                 |extension| {
@@ -186,8 +168,9 @@ impl<'a> Cert<'a> {
     /// [EndEntityCert::verify_is_valid_for_subject_name]: crate::EndEntityCert::verify_is_valid_for_subject_name
     pub fn valid_dns_names(&self) -> impl Iterator<Item = &'a str> {
         NameIterator::new(self.subject_alt_name).filter_map(|result| {
-            let GeneralName::DnsName(presented_id) = result.ok()? else {
-                return None;
+            let presented_id = match result.ok()? {
+                GeneralName::DnsName(presented) => presented,
+                _ => return None,
             };
 
             // if the name could be converted to a DNS name, return it; otherwise,
@@ -211,8 +194,9 @@ impl<'a> Cert<'a> {
     /// they are valid UTF-8.
     pub fn valid_uri_names(&self) -> impl Iterator<Item = &'a str> {
         NameIterator::new(self.subject_alt_name).filter_map(|result| {
-            let GeneralName::UniformResourceIdentifier(presented_id) = result.ok()? else {
-                return None;
+            let presented_id = match result.ok()? {
+                GeneralName::UniformResourceIdentifier(presented) => presented,
+                _ => return None,
             };
 
             // if the URI can be converted to a valid UTF-8 string, return it; otherwise,
@@ -276,7 +260,7 @@ impl<'a> Cert<'a> {
 fn version3(input: &mut untrusted::Reader<'_>) -> Result<(), Error> {
     der::nested(
         input,
-        Tag::ContextSpecificConstructed0,
+        der::Tag::ContextSpecificConstructed0,
         Error::UnsupportedCertVersion,
         |input| {
             let version = u8::from_der(input)?;
@@ -314,30 +298,33 @@ fn remember_cert_extension<'a>(
     // all policy-related stuff. We assume that the policy-related extensions
     // are not marked critical.
 
-    use ExtensionOid::*;
+    if extension.id.as_slice_less_safe() == SCT_LIST_OID {
+        return set_extension_once(&mut cert.scts, || {
+            extension.value.read_all(Error::BadDer, |value| {
+                der::expect_tag(value, Tag::OctetString)
+            })
+        });
+    }
 
     remember_extension(extension, ext_policy, |id| {
         let out = match id {
             // id-ce-keyUsage 2.5.29.15.
-            Standard(15) => &mut cert.key_usage,
+            15 => &mut cert.key_usage,
 
             // id-ce-subjectAltName 2.5.29.17
-            Standard(17) => &mut cert.subject_alt_name,
+            17 => &mut cert.subject_alt_name,
 
             // id-ce-basicConstraints 2.5.29.19
-            Standard(19) => &mut cert.basic_constraints,
+            19 => &mut cert.basic_constraints,
 
             // id-ce-nameConstraints 2.5.29.30
-            Standard(30) => &mut cert.name_constraints,
+            30 => &mut cert.name_constraints,
 
             // id-ce-cRLDistributionPoints 2.5.29.31
-            Standard(31) => &mut cert.crl_distribution_points,
+            31 => &mut cert.crl_distribution_points,
 
             // id-ce-extKeyUsage 2.5.29.37
-            Standard(37) => &mut cert.eku,
-
-            // signedCertificateTimestampList 1.3.6.1.4.1.11129.2.4.2
-            SignedCertificateTimestampList => &mut cert.scts,
+            37 => &mut cert.eku,
 
             // Unsupported extension
             _ => return extension.unsupported(ext_policy),
@@ -347,11 +334,7 @@ fn remember_cert_extension<'a>(
             extension.value.read_all(Error::BadDer, |value| match id {
                 // Unlike the other extensions we remember KU is a BitString and not a Sequence. We
                 // read the raw bytes here and parse at the time of use.
-                Standard(15) => Ok(value.read_bytes_to_end()),
-
-                // signedCertificateTimestampList is an OCTET STRING
-                SignedCertificateTimestampList => der::expect_tag(value, Tag::OctetString),
-
+                15 => Ok(value.read_bytes_to_end()),
                 // All other remembered certificate extensions are wrapped in a Sequence.
                 _ => der::expect_tag(value, Tag::Sequence),
             })
@@ -577,7 +560,7 @@ mod tests {
             RevocationReason::AffiliationChanged,
         ];
         for reason in RevocationReason::iter() {
-            #[expect(clippy::as_conversions)]
+            #[allow(clippy::as_conversions)]
             // revocation reason is u8, infallible to convert to usize.
             match expected.contains(&reason) {
                 true => assert!(reasons.bit_set(reason as usize)),

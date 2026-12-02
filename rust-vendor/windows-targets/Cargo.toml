@@ -1,4 +1,5 @@
 [lib]
+name = "windows_targets"
 path = "src/lib.rs"
 
 [lints.rust]

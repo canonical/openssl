@@ -111,7 +111,7 @@ pub struct RevocationOptions<'a> {
 }
 
 impl RevocationOptions<'_> {
-    #[expect(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn check(
         &self,
         path: &PathNode<'_>,
@@ -197,7 +197,7 @@ impl KeyUsageMode {
         };
 
         let flags = der::bit_string_flags(bit_string)?;
-        #[expect(clippy::as_conversions)] // u8 always fits in usize.
+        #[allow(clippy::as_conversions)] // u8 always fits in usize.
         match flags.bit_set(self as usize) {
             true => Ok(()),
             false => Err(Error::IssuerNotCrlSigner),
@@ -210,9 +210,17 @@ impl KeyUsageMode {
 // signature, not a certificate.
 fn crl_signature_err(err: Error) -> Error {
     match err {
-        Error::UnsupportedSignatureAlgorithm(cx) => Error::UnsupportedCrlSignatureAlgorithm(cx),
-        Error::UnsupportedSignatureAlgorithmForPublicKey(cx) => {
-            Error::UnsupportedCrlSignatureAlgorithmForPublicKey(cx)
+        #[allow(deprecated)]
+        Error::UnsupportedSignatureAlgorithm => Error::UnsupportedCrlSignatureAlgorithm,
+        Error::UnsupportedSignatureAlgorithmContext(cx) => {
+            Error::UnsupportedCrlSignatureAlgorithmContext(cx)
+        }
+        #[allow(deprecated)]
+        Error::UnsupportedSignatureAlgorithmForPublicKey => {
+            Error::UnsupportedCrlSignatureAlgorithmForPublicKey
+        }
+        Error::UnsupportedSignatureAlgorithmForPublicKeyContext(cx) => {
+            Error::UnsupportedCrlSignatureAlgorithmForPublicKeyContext(cx)
         }
         Error::InvalidSignatureForPublicKey => Error::InvalidCrlSignatureForPublicKey,
         _ => err,
@@ -220,7 +228,7 @@ fn crl_signature_err(err: Error) -> Error {
 }
 
 /// Describes how much of a certificate chain is checked for revocation status.
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum RevocationCheckDepth {
     /// Only check the end entity (leaf) certificate's revocation status.
     EndEntity,
@@ -229,7 +237,7 @@ pub enum RevocationCheckDepth {
 }
 
 /// Describes how to handle the case where a certificate's revocation status is unknown.
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum UnknownStatusPolicy {
     /// Treat unknown revocation status permissively, acting as if the certificate were
     /// not revoked.
@@ -240,7 +248,7 @@ pub enum UnknownStatusPolicy {
 }
 
 /// Describes how to handle the nextUpdate field of the CRL (i.e. expiration).
-#[derive(Debug, Copy, Clone, Hash, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum ExpirationPolicy {
     /// Enforce the verification time is before the time in the nextUpdate field.
     /// Treats an expired CRL as an error condition yielding [Error::CrlExpired].
@@ -271,13 +279,14 @@ mod tests {
 
     #[test]
     // redundant clone, clone_on_copy allowed to verify derived traits.
-    #[cfg_attr(feature = "alloc", allow(clippy::redundant_clone))]
+    #[allow(clippy::redundant_clone, clippy::clone_on_copy)]
     fn test_revocation_opts_builder() {
         // Trying to build a RevocationOptionsBuilder w/o CRLs should err.
         let result = RevocationOptionsBuilder::new(&[]);
         assert!(matches!(result, Err(CrlsRequired(_))));
 
         // The CrlsRequired error should be debug and clone when alloc is enabled.
+        #[cfg(feature = "alloc")]
         {
             let err = result.unwrap_err();
             std::println!("{:?}", err.clone());
@@ -291,13 +300,11 @@ mod tests {
         let crls = [&crl];
         let builder = RevocationOptionsBuilder::new(&crls).unwrap();
         #[cfg(feature = "alloc")]
-        #[allow(clippy::clone_on_copy)]
         {
             // The builder should be debug, and clone when alloc is enabled
             std::println!("{builder:?}");
             _ = builder.clone();
         }
-
         let opts = builder.build();
         assert_eq!(opts.depth, RevocationCheckDepth::Chain);
         assert_eq!(opts.status_policy, UnknownStatusPolicy::Deny);

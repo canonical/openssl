@@ -1,4 +1,5 @@
 [lib]
+name = "windows_x86_64_gnu"
 path = "src/lib.rs"
 
 [package]

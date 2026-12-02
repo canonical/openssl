@@ -1,6 +1,6 @@
 [package]
 name = "codspeed-criterion-compat"
-version = "5.0.1"
+version = "6.1.0"
 rust-version = "1.85" # MSRV
 edition = "2021"
 description = "Criterion.rs compatibility layer for CodSpeed"
@@ -17,8 +17,8 @@ categories = [
 ]
 keywords = ["codspeed", "benchmark", "criterion"]
 [dependencies]
-criterion = { package = "codspeed-criterion-compat-walltime", path = "./criterion_fork", version = "=5.0.1", default-features = false }
-codspeed = { path = "../codspeed", version = "=5.0.1" }
+criterion = { package = "codspeed-criterion-compat-walltime", path = "./criterion_fork", version = "=6.1.0", default-features = false }
+codspeed = { path = "../codspeed", version = "=6.1.0" }
 colored = "3.0.0"
 clap = { version = "4", default-features = false, features = ["std"] }
 regex = { version = "1.5", default-features = false, features = ["std"] }
@@ -44,6 +44,17 @@ cargo_bench_support = ["criterion/cargo_bench_support"]
 csv_output = ["criterion/csv_output"]
 rayon = ["criterion/rayon"]
 plotters = ["criterion/plotters"]
+
+# Export the `tracing` spans and events of benchmarks over OTLP to `CODSPEED_OTEL_ENDPOINT`
+telemetry = ["codspeed/telemetry"]
+
+# Enable all of the async runtimes for the docs.rs output
+[package.metadata.docs.rs]
+features = ["async_futures", "async_smol", "async_std", "async_tokio"]
+
+[dev-dependencies]
+log = "0.4"
+tracing = "0.1"
 
 [[bench]]
 name = "criterion_example"
@@ -72,3 +83,8 @@ harness = false
 [[bench]]
 name = "custom_main"
 harness = false
+
+[[bench]]
+name = "telemetry"
+harness = false
+required-features = ["telemetry"]

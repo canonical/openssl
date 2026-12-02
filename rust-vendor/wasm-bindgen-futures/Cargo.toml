@@ -1,10 +1,10 @@
 [dependencies.js-sys]
 default-features = false
-version = "=0.3.103"
+version = "=0.3.107"
 
 [dependencies.wasm-bindgen]
 default-features = false
-version = "=0.2.126"
+version = "=0.2.130"
 
 [features]
 default = ["std"]
@@ -12,6 +12,7 @@ futures-core-03-stream = ["js-sys/futures-core-03-stream"]
 std = ["wasm-bindgen/std", "js-sys/std"]
 
 [lib]
+name = "wasm_bindgen_futures"
 path = "src/lib.rs"
 
 [lints.clippy]
@@ -26,7 +27,7 @@ uninlined_format_args = "warn"
 unused_lifetimes = "warn"
 
 [lints.rust.unexpected_cfgs]
-check-cfg = ["cfg(wasm_bindgen_unstable_test_coverage)", "cfg(wasm_bindgen_use_js_sys)", "cfg(xxx_debug_only_print_generated_code)", "cfg(legacy_eh)"]
+check-cfg = ["cfg(wasm_bindgen_unstable_test_coverage)", "cfg(wasm_bindgen_use_js_sys)", "cfg(xxx_debug_only_print_generated_code)", "cfg(legacy_eh)", "cfg(tokio_unstable)", "cfg(wasm_bindgen_unstable_tokio)", "cfg(wasm_bindgen_unstable_jspi)", "cfg(wasm_bindgen_unstable_try_trait)"]
 level = "warn"
 priority = 0
 
@@ -46,12 +47,17 @@ license = "MIT OR Apache-2.0"
 name = "wasm-bindgen-futures"
 readme = "README.md"
 repository = "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/futures"
-rust-version = "1.77"
-version = "0.4.76"
+rust-version = "1.81"
+version = "0.4.80"
 
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+[target.'cfg(all(target_os = "emscripten", wasm_bindgen_unstable_tokio))'.dependencies.tokio]
+default-features = false
+features = ["rt", "time"]
+version = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies.futures-channel]
 version = "0.3"

@@ -13,7 +13,7 @@
 edition = "2021"
 rust-version = "1.85"
 name = "codspeed-criterion-compat"
-version = "5.0.1"
+version = "6.1.0"
 authors = ["Arthur Pastel <arthur@codspeed.io>"]
 build = "build.rs"
 autolib = false
@@ -37,6 +37,14 @@ categories = [
 ]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/CodSpeedHQ/codspeed-rust"
+
+[package.metadata.docs.rs]
+features = [
+    "async_futures",
+    "async_smol",
+    "async_std",
+    "async_tokio",
+]
 
 [features]
 async = [
@@ -73,6 +81,7 @@ default = [
 html_reports = ["criterion/html_reports"]
 plotters = ["criterion/plotters"]
 rayon = ["criterion/rayon"]
+telemetry = ["codspeed/telemetry"]
 
 [lib]
 name = "codspeed_criterion_compat"
@@ -109,6 +118,12 @@ path = "benches/custom_main.rs"
 harness = false
 
 [[bench]]
+name = "telemetry"
+path = "benches/telemetry.rs"
+harness = false
+required-features = ["telemetry"]
+
+[[bench]]
 name = "test_benches"
 path = "benches/test_benches.rs"
 harness = false
@@ -123,13 +138,13 @@ features = ["std"]
 default-features = false
 
 [dependencies.codspeed]
-version = "=5.0.1"
+version = "=6.1.0"
 
 [dependencies.colored]
 version = "3.0.0"
 
 [dependencies.criterion]
-version = "=5.0.1"
+version = "=6.1.0"
 default-features = false
 package = "codspeed-criterion-compat-walltime"
 
@@ -153,3 +168,9 @@ version = "1.39"
 features = ["rt"]
 optional = true
 default-features = false
+
+[dev-dependencies.log]
+version = "0.4"
+
+[dev-dependencies.tracing]
+version = "0.1"

@@ -42,6 +42,8 @@ serde = ["dep:serde"]
 std = []
 
 [lib]
+bench = false
+name = "bumpalo"
 path = "src/lib.rs"
 
 [package]
@@ -62,7 +64,7 @@ name = "bumpalo"
 readme = "README.md"
 repository = "https://github.com/fitzgen/bumpalo"
 rust-version = "1.71.1"
-version = "3.20.3"
+version = "3.20.4"
 
 [package.metadata.docs.rs]
 all-features = true

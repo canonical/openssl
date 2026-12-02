@@ -4,6 +4,53 @@ All notable changes to similar are documented here.
 
 ## Unreleased
 
+## 3.2.1
+
+* Improved real-world diffing performance substantially without changing the
+  produced diffs.  On a corpus of real source file revisions, line diffs run
+  about 4x faster with `Algorithm::Myers`, 5x faster with
+  `Algorithm::Histogram`, and 2.5x faster with `Algorithm::Patience`; word
+  diffs run about 2x faster.  This comes from a faster line tokenizer, a
+  SipHash-1-3 content hash that consumes whole words (randomly keyed with
+  `std`), cheaper integer-keyed lookup tables, hashing only the changed middle
+  of Myers line diffs, flat occurrence tables in Histogram, and a gap buffer
+  in the compaction pass that was quadratic on diffs with many ops.
+  Allocation counts and peak memory dropped as well; in particular one sided
+  and heavily unbalanced inputs no longer build index structures proportional
+  to the larger side for `Algorithm::Hunt`, `Algorithm::Histogram`, and
+  `Algorithm::Patience`.
+* Fixed `Algorithm::Histogram` overflowing the stack on inputs with many
+  scattered changes.  Pending ranges are now tracked on the heap, so stack
+  usage no longer grows with the number of anchors.  #105
+* Fixed `TextMerge::labels` writing carriage returns and newlines verbatim into
+  conflict markers, which let a label add lines to the output that looked like
+  merged content.  Line terminators in labels are now replaced with spaces.
+  #101
+
+## 3.2.0
+
+* Added structured, line-oriented three-way merging through `TextMerge`, with
+  merge and diff3 conflict output, configurable labels and marker sizes, owned
+  and borrowed inputs, byte output, and whitespace-insensitive comparison.
+* Added `WhitespaceMode` and `TextDiffConfig::whitespace_mode` for Git-style
+  line comparisons that ignore changes in whitespace (`-b`) or all whitespace
+  (`-w`).
+* Changed `Algorithm::Myers` to reduce unmatched/confusing records and use
+  Git-style bounded, non-minimal splits on expensive searches, and added
+  `Algorithm::RawMyers` for the previous shortest-edit-script behavior without
+  output-changing heuristics.
+* Improved heuristics and performance for most algorithms other than LCS.
+* Improved large-input performance by avoiding quadratic Histogram scans.
+
+## 3.1.2
+
+* Fixed `Algorithm::Lcs` deadline fallback emitting edits twice, which produced
+  out-of-bounds `DiffOp` ranges and panics when consuming timed-out diffs.  #97
+* Fixed `Algorithm::Lcs` reporting identical subranges with zero-based indices
+  instead of preserving the supplied range offsets.  #98
+* Fixed `Algorithm::Lcs` and `Algorithm::Hunt` emitting zero-length delete
+  operations when both inputs are empty.  #99
+
 ## 3.1.1
 
 * Fixed `DiffOp` cursor positions when compacting adjacent inserts/deletes and

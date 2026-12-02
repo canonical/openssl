@@ -28,8 +28,9 @@ pub struct LogId(pub [u8; 32]);
 
 // opaque LogId[32]: a fixed-width 32-byte SHA-256 digest, no length prefix.
 impl Codec for LogId {
-    fn encode(&self, buf: &mut Vec<u8>) {
+    fn encode(&self, buf: &mut Vec<u8>) -> Result<(), ClubcardError> {
         buf.extend_from_slice(&self.0);
+        Ok(())
     }
 
     fn read(buf: &[u8]) -> Result<(Self, &[u8]), ClubcardError> {
@@ -52,8 +53,8 @@ impl Timestamp {
 
 // uint64 Timestamp, big-endian (see the u64 Codec impl).
 impl Codec for Timestamp {
-    fn encode(&self, buf: &mut Vec<u8>) {
-        self.0.encode(buf);
+    fn encode(&self, buf: &mut Vec<u8>) -> Result<(), ClubcardError> {
+        self.0.encode(buf)
     }
 
     fn read(buf: &[u8]) -> Result<(Self, &[u8]), ClubcardError> {
@@ -72,9 +73,9 @@ pub struct TimestampInterval {
 //     Timestamp high;
 // } TimestampInterval;
 impl Codec for TimestampInterval {
-    fn encode(&self, buf: &mut Vec<u8>) {
-        self.low.encode(buf);
-        self.high.encode(buf);
+    fn encode(&self, buf: &mut Vec<u8>) -> Result<(), ClubcardError> {
+        self.low.encode(buf)?;
+        self.high.encode(buf)
     }
 
     fn read(buf: &[u8]) -> Result<(Self, &[u8]), ClubcardError> {
@@ -100,12 +101,14 @@ impl CRLiteCoverage {
 //
 // Coverage coverage<count>;   // uint16 count, then `count` entries
 impl Codec for CRLiteCoverage {
-    fn encode(&self, buf: &mut Vec<u8>) {
-        encode_len::<2>(self.0.len(), buf);
+    fn encode(&self, buf: &mut Vec<u8>) -> Result<(), ClubcardError> {
+        encode_len::<2>(self.0.len(), buf)?;
         for (log_id, interval) in &self.0 {
-            log_id.encode(buf);
-            interval.encode(buf);
+            log_id.encode(buf)?;
+            interval.encode(buf)?;
         }
+
+        Ok(())
     }
 
     fn read(buf: &[u8]) -> Result<(Self, &[u8]), ClubcardError> {
@@ -130,12 +133,21 @@ impl Codec for CRLiteCoverage {
 //
 // IndexEntry index<count>;   // uint32 count, then `count` entries
 impl Codec for ClubcardIndex {
-    fn encode(&self, buf: &mut Vec<u8>) {
-        encode_len::<4>(self.len(), buf);
+    fn encode(&self, buf: &mut Vec<u8>) -> Result<(), ClubcardError> {
+        encode_len::<4>(self.len(), buf)?;
         for (block_id, entry) in self {
+            // Block ids are encoded without a length prefix, and read() takes them to be
+            // 32 byte issuer SPKI hashes. Anything else would desynchronize the reader.
+            if block_id.len() != 32 {
+                return Err(ClubcardError::Serialize(
+                    format!("block id has {} bytes, expected 32", block_id.len()).into(),
+                ));
+            }
             buf.extend_from_slice(block_id);
-            entry.encode(buf);
+            entry.encode(buf)?;
         }
+
+        Ok(())
     }
 
     fn read(buf: &[u8]) -> Result<(Self, &[u8]), ClubcardError> {
@@ -230,6 +242,7 @@ impl AsQuery<W> for CRLiteQuery<'_> {
             a[i] = x;
         }
         a[0] |= 1;
+        #[allow(clippy::cast_possible_truncation)] // s is a usize, but we only need it to be a u32
         let s = (a[3] % (max(1, m) as u64)) as usize;
         Equation::homogeneous(s, a)
     }
@@ -351,8 +364,8 @@ impl std::fmt::Display for CRLiteClubcard {
         writeln!(f, "{:=^80}", " Index ")?;
         writeln!(
             f,
-            "{: ^46}{: >10}{: >10}{: >14}",
-            "Issuer ID", "Exceptions", "Rank", "Bits"
+            "{: ^46}{: >10}{: >6}{: >9}{: >9}",
+            "Issuer ID", "Exceptions", "Rank", "Inverted", "Bits"
         )?;
         writeln!(f, "{:-<80}", "")?;
         let mut index_data = self
@@ -366,17 +379,18 @@ impl std::fmt::Display for CRLiteClubcard {
                     base64::prelude::BASE64_URL_SAFE.encode(block),
                     entry.approx_filter_rank,
                     entry.exceptions.len(),
+                    entry.inverted,
                     filter_size,
                 )
             })
-            .collect::<Vec<(String, usize, usize, usize)>>();
-        index_data.sort_by_key(|x| usize::MAX - x.3);
+            .collect::<Vec<(String, usize, usize, bool, usize)>>();
+        index_data.sort_by_key(|x| usize::MAX - x.4);
 
-        for (issuer, rank, exceptions, filter_size) in &index_data {
+        for (issuer, rank, exceptions, inverted, filter_size) in &index_data {
             writeln!(
                 f,
-                "{: >46},{: >9},{: >9},{: >13}",
-                issuer, exceptions, rank, filter_size
+                "{: >46},{: >9},{: >5},{: >8},{: >8}",
+                issuer, exceptions, rank, inverted, filter_size
             )?;
         }
         Ok(())
@@ -387,13 +401,13 @@ impl CRLiteClubcard {
     /// Serialize this clubcard.
     pub fn to_bytes(&self, encoding: Encoding) -> Result<Vec<u8>, ClubcardError> {
         let mut out = Vec::with_capacity(2 + self.0.approximate_size_of());
-        encoding.encode(&mut out);
+        encoding.encode(&mut out)?;
 
         match encoding {
             #[cfg(feature = "bincode")]
             Encoding::V3 => bincode::serialize_into(&mut out, &self.0)
                 .map_err(|error| ClubcardError::Serialize(error.into()))?,
-            Encoding::V4 => self.0.encode(&mut out),
+            Encoding::V4 => self.0.encode(&mut out)?,
         }
 
         Ok(out)
@@ -467,9 +481,10 @@ pub enum Encoding {
 }
 
 impl Codec for Encoding {
-    fn encode(&self, buf: &mut Vec<u8>) {
+    fn encode(&self, buf: &mut Vec<u8>) -> Result<(), ClubcardError> {
         buf.push(*self as u8);
         buf.push(0); // reserved0
+        Ok(())
     }
 
     fn read(buf: &[u8]) -> Result<(Self, &[u8]), ClubcardError> {

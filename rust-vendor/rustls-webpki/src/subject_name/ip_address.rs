@@ -35,8 +35,9 @@ pub(crate) fn verify_ip_address_names(reference: &IpAddr, cert: &Cert<'_>) -> Re
             Err(err) => return Some(Err(err)),
         };
 
-        let GeneralName::IpAddress(presented_id) = name else {
-            return None;
+        let presented_id = match name {
+            GeneralName::IpAddress(presented) => presented,
+            _ => return None,
         };
 
         match presented_id_matches_reference_id(presented_id, ip_address) {
@@ -46,7 +47,6 @@ pub(crate) fn verify_ip_address_names(reference: &IpAddr, cert: &Cert<'_>) -> Re
     });
 
     match result {
-        #[cfg_attr(not(feature = "alloc"), expect(clippy::needless_return))]
         Some(result) => return result,
         #[cfg(feature = "alloc")]
         None => {}
@@ -674,8 +674,8 @@ mod alloc_tests {
 
     #[test]
     fn presented_matches_constraint_test() {
-        use core::net::IpAddr;
         use std::boxed::Box;
+        use std::net::IpAddr;
 
         for (presented, constraint_address, constraint_mask, expected_result) in
             PRESENTED_MATCHES_CONSTRAINT

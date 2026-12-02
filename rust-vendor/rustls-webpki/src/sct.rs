@@ -1,4 +1,3 @@
-use core::error::Error as StdError;
 use core::fmt;
 use core::marker::PhantomData;
 
@@ -6,6 +5,7 @@ use untrusted::{Input, Reader};
 
 pub(crate) struct SctParser<'a> {
     reader: Reader<'a>,
+    done: bool,
 }
 
 impl<'a> SctParser<'a> {
@@ -17,6 +17,7 @@ impl<'a> SctParser<'a> {
                 ),
                 None => Reader::new(Input::from(&[])),
             },
+            done: false,
         })
     }
 }
@@ -25,14 +26,17 @@ impl<'a> Iterator for SctParser<'a> {
     type Item = Result<SignedCertificateTimestamp<'a>, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.reader.at_end() {
+        if self.done || self.reader.at_end() {
             return None;
         }
 
-        Some(
-            read_field(&mut self.reader, non_zero_u16_len)
-                .and_then(|item| SignedCertificateTimestamp::try_from(item.as_slice_less_safe())),
-        )
+        let result = read_field(&mut self.reader, non_zero_u16_len)
+            .and_then(|item| SignedCertificateTimestamp::try_from(item.as_slice_less_safe()));
+        match result {
+            Err(Error::UnsupportedSctVersion) | Ok(_) => {}
+            Err(_) => self.done = true,
+        }
+        Some(result)
     }
 }
 
@@ -147,10 +151,13 @@ impl fmt::Display for Error {
     }
 }
 
-impl StdError for Error {}
+#[cfg(feature = "std")]
+impl std::error::Error for Error {}
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     #[test]
@@ -192,18 +199,7 @@ mod tests {
 
     #[test]
     fn sample_sct() {
-        let bytes = [
-            0x0, 0x32, // outer len
-            0x0, 0x30, // item len
-            0x0,  // version
-            b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l',
-            b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l',
-            b'l', b'l', b'l', b'l', // log id
-            b't', b't', b't', b't', b't', b't', b't', b't', // timestamp
-            0x0, 0x0, // extensions
-            b's', b'a', // sig alg
-            0x0, 0x1, b's', // sig
-        ];
+        let bytes = encode_sct_list([TestSct::default().encode()]);
 
         SignedCertificateTimestamp::try_from(&bytes[4..]).unwrap();
 
@@ -222,17 +218,62 @@ mod tests {
     }
 
     #[test]
+    fn terminate_iterator_after_error_within_sct() {
+        let bytes = encode_sct_list([TestSct {
+            signature: Vec::new(),
+            ..Default::default()
+        }
+        .encode()]);
+
+        SignedCertificateTimestamp::try_from(&bytes[4..]).unwrap_err();
+
+        let mut iter = SctParser::new(Some(Input::from(&bytes))).unwrap();
+        assert_eq!(iter.next(), Some(Err(Error::MalformedSct)));
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
+    fn continue_iterator_after_unsupported_version() {
+        let bytes = encode_sct_list([
+            TestSct::default().encode(),
+            vec![
+                0x1, // unsupported SCT version
+                0x7, 0x0, 0x0, 0x1, b'?', // version-specific contents
+            ],
+            TestSct {
+                log_id: [b'm'; 32],
+                timestamp_ms: u64::from_be_bytes([b'u'; 8]),
+                ..Default::default()
+            }
+            .encode(),
+        ]);
+
+        let mut iter = SctParser::new(Some(Input::from(&bytes))).unwrap();
+        assert_eq!(
+            iter.next().unwrap().unwrap().log_id_and_timestamp(),
+            LogIdAndTimestamp {
+                log_id: [b'l'; 32],
+                timestamp_ms: 0x74747474_74747474,
+            }
+        );
+        assert_eq!(iter.next(), Some(Err(Error::UnsupportedSctVersion)));
+        assert_eq!(
+            iter.next().unwrap().unwrap().log_id_and_timestamp(),
+            LogIdAndTimestamp {
+                log_id: [b'm'; 32],
+                timestamp_ms: 0x75757575_75757575,
+            }
+        );
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
     fn illegal_empty_signature() {
-        let bytes = [
-            0x0, // version
-            b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l',
-            b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l',
-            b'l', b'l', b'l', b'l', // log id
-            b't', b't', b't', b't', b't', b't', b't', b't', // timestamp
-            0x0, 0x0, // extensions
-            b's', b'a', // sig alg
-            0x0, 0x0, // sig
-        ];
+        let bytes = TestSct {
+            signature: Vec::new(),
+            ..Default::default()
+        }
+        .encode();
 
         assert_eq!(
             Some(Error::MalformedSct),
@@ -242,16 +283,11 @@ mod tests {
 
     #[test]
     fn illegal_unknown_version() {
-        let bytes = [
-            0x1, // version
-            b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l',
-            b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l', b'l',
-            b'l', b'l', b'l', b'l', // log id
-            b't', b't', b't', b't', b't', b't', b't', b't', // timestamp
-            0x0, 0x0, // extensions
-            b's', b'a', // sig alg
-            0x0, 0x1, b's', // sig
-        ];
+        let bytes = TestSct {
+            version: 1,
+            ..Default::default()
+        }
+        .encode();
 
         assert_eq!(
             Some(Error::UnsupportedSctVersion),
@@ -271,5 +307,55 @@ mod tests {
             Some(Error::MalformedSct),
             SctParser::new(Some(Input::from(&bytes))).err()
         );
+    }
+
+    struct TestSct {
+        version: u8,
+        log_id: [u8; 32],
+        timestamp_ms: u64,
+        extensions: Vec<u8>,
+        signature_algorithm: [u8; 2],
+        signature: Vec<u8>,
+    }
+
+    impl TestSct {
+        fn encode(self) -> Vec<u8> {
+            let mut encoded = vec![self.version];
+            encoded.extend_from_slice(&self.log_id);
+            encoded.extend_from_slice(&self.timestamp_ms.to_be_bytes());
+            encoded.extend(u16_length_prefixed(self.extensions));
+            encoded.extend_from_slice(&self.signature_algorithm);
+            encoded.extend(u16_length_prefixed(self.signature));
+            encoded
+        }
+    }
+
+    impl Default for TestSct {
+        fn default() -> Self {
+            Self {
+                version: 0,
+                log_id: [b'l'; 32],
+                timestamp_ms: u64::from_be_bytes([b't'; 8]),
+                extensions: Vec::new(),
+                signature_algorithm: *b"sa",
+                signature: vec![b's'],
+            }
+        }
+    }
+
+    fn encode_sct_list(scts: impl IntoIterator<Item = Vec<u8>>) -> Vec<u8> {
+        let mut encoded = Vec::new();
+        for sct in scts {
+            encoded.extend(u16_length_prefixed(sct));
+        }
+        u16_length_prefixed(encoded)
+    }
+
+    fn u16_length_prefixed(body: Vec<u8>) -> Vec<u8> {
+        let length = u16::try_from(body.len()).unwrap();
+        let mut encoded = Vec::with_capacity(2 + body.len());
+        encoded.extend_from_slice(&length.to_be_bytes());
+        encoded.extend(body);
+        encoded
     }
 }

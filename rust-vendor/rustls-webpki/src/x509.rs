@@ -64,12 +64,21 @@ pub(crate) fn set_extension_once<T>(
 pub(crate) fn remember_extension(
     extension: &Extension<'_>,
     ext_policy: UnknownExtensionPolicy,
-    mut handler: impl FnMut(ExtensionOid) -> Result<(), Error>,
+    mut handler: impl FnMut(u8) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    match ExtensionOid::lookup(extension.id) {
-        Some(oid) => handler(oid),
-        None => extension.unsupported(ext_policy),
+    // ISO arc for standard certificate and CRL extensions.
+    // https://www.rfc-editor.org/rfc/rfc5280#appendix-A.2
+    static ID_CE: [u8; 2] = oid![2, 5, 29];
+
+    if extension.id.len() != ID_CE.len() + 1
+        || !extension.id.as_slice_less_safe().starts_with(&ID_CE)
+    {
+        return extension.unsupported(ext_policy);
     }
+
+    // safety: we verify len is non-zero and has the correct prefix above.
+    let last_octet = *extension.id.as_slice_less_safe().last().unwrap();
+    handler(last_octet)
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -109,25 +118,6 @@ impl<'a> FromDer<'a> for DistributionPointName<'a> {
     const TYPE_ID: DerTypeId = DerTypeId::DistributionPointName;
 }
 
-/// Simplified representation of supported extension OIDs.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ExtensionOid {
-    /// Extensions whose OID is under `id-ce` arc.
-    Standard(u8),
-    /// The OID given by `SCT_LIST_OID`.
-    SignedCertificateTimestampList,
-}
-
-impl ExtensionOid {
-    fn lookup(id: untrusted::Input<'_>) -> Option<Self> {
-        match id.as_slice_less_safe() {
-            v if v == SCT_LIST_OID => Some(Self::SignedCertificateTimestampList),
-            [first, second, x] if [*first, *second] == ID_CE => Some(Self::Standard(*x)),
-            _ => None,
-        }
-    }
-}
-
 /// This is 1.3.6.1.4.1.11129.2.4.2, as defined in RFC6962
 ///
 /// In full this is:
@@ -141,13 +131,4 @@ impl ExtensionOid {
 /// limb greater than 7 bits, so this is a manual expansion.
 ///
 /// <https://datatracker.ietf.org/doc/html/rfc6962#section-3.3>
-const SCT_LIST_OID: [u8; 10] = [40 + 3, 6, 1, 4, 1, 214, 121, 2, 4, 2];
-
-/// ISO arc for standard certificate and CRL extensions.
-///
-/// ```text
-/// id-ce OBJECT IDENTIFIER  ::=  {joint-iso-ccitt(2) ds(5) 29}
-/// ```
-///
-/// <https://www.rfc-editor.org/rfc/rfc5280#appendix-A.2>
-const ID_CE: [u8; 2] = oid!(2, 5, 29);
+pub(crate) const SCT_LIST_OID: [u8; 10] = [40 + 3, 6, 1, 4, 1, 214, 121, 2, 4, 2];

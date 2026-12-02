@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.85"
 name = "clubcard-crlite"
-version = "0.6.0"
+version = "0.6.2"
 authors = ["John M. Schanck <jschanck@mozilla.com>"]
 build = false
 autolib = false
@@ -53,14 +53,14 @@ path = "examples/query.rs"
 required-features = ["sha2"]
 
 [dependencies.base64]
-version = "0.22"
+version = "0.23"
 
 [dependencies.bincode]
 version = "1.3"
 optional = true
 
 [dependencies.clubcard]
-version = "0.3.3"
+version = "0.3.4"
 
 [dependencies.serde]
 version = "1.0"

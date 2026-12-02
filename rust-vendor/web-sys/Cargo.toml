@@ -1,10 +1,10 @@
 [dependencies.js-sys]
 default-features = false
-version = "=0.3.103"
+version = "=0.3.107"
 
 [dependencies.wasm-bindgen]
 default-features = false
-version = "=0.2.126"
+version = "=0.2.130"
 
 [features]
 AbortController = []
@@ -370,6 +370,7 @@ ExtColorBufferFloat = []
 ExtColorBufferHalfFloat = []
 ExtDisjointTimerQuery = []
 ExtFragDepth = []
+ExtPolygonOffsetClamp = []
 ExtSRgb = []
 ExtShaderTextureLod = []
 ExtTextureFilterAnisotropic = []
@@ -899,7 +900,26 @@ MutationRecord = []
 NamedNodeMap = []
 NativeOsFileReadOptions = []
 NativeOsFileWriteAtomicOptions = []
+NavigateEvent = ["Event"]
+NavigateEventInit = []
+Navigation = ["EventTarget"]
+NavigationActivation = []
+NavigationApiType = []
+NavigationCurrentEntryChangeEvent = ["Event"]
+NavigationCurrentEntryChangeEventInit = []
+NavigationDestination = []
+NavigationFocusReset = []
+NavigationHistoryBehavior = []
+NavigationHistoryEntry = ["EventTarget"]
+NavigationInterceptOptions = []
+NavigationNavigateOptions = []
+NavigationOptions = []
+NavigationReloadOptions = []
+NavigationResult = []
+NavigationScrollBehavior = []
+NavigationTransition = []
 NavigationType = []
+NavigationUpdateCurrentEntryOptions = []
 Navigator = []
 NavigatorAutomationInformation = []
 NavigatorUaBrandVersion = []
@@ -1716,7 +1736,10 @@ gpu_texture_usage = []
 std = ["wasm-bindgen/std", "js-sys/std"]
 
 [lib]
+doctest = false
+name = "web_sys"
 path = "src/lib.rs"
+test = false
 
 [lints.clippy]
 large_enum_variant = "allow"
@@ -1748,8 +1771,8 @@ license = "MIT OR Apache-2.0"
 name = "web-sys"
 readme = "README.md"
 repository = "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys"
-rust-version = "1.77"
-version = "0.3.103"
+rust-version = "1.81"
+version = "0.3.107"
 
 [package.metadata.docs.rs]
 all-features = true

@@ -16,17 +16,19 @@ version = "0.2"
 
 [dependencies.redox_syscall]
 optional = true
-version = "0.9"
+version = "0.9.2"
 
 [features]
 base = ["libc"]
 call = ["base"]
-default = ["base", "call", "std", "redox_syscall", "protocol"]
+default = ["base", "call", "std", "redox_syscall", "protocol", "numa"]
 mkns = ["ioslice"]
+numa = ["redox_syscall"]
 protocol = ["plain", "bitflags", "redox_syscall"]
 std = ["base"]
 
 [lib]
+name = "libredox"
 path = "src/lib.rs"
 
 [package]
@@ -43,4 +45,4 @@ license = "MIT"
 name = "libredox"
 readme = false
 repository = "https://gitlab.redox-os.org/redox-os/libredox.git"
-version = "0.1.18"
+version = "0.1.25"

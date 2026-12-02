@@ -8,22 +8,25 @@ version = "0.3.8"
 
 [dependencies.futures-util]
 default-features = false
-features = ["std"]
 optional = true
 version = "0.3.31"
 
 [dependencies.wasm-bindgen]
 default-features = false
-version = "=0.2.126"
+version = "=0.2.130"
 
 [features]
 default = ["std", "unsafe-eval"]
 futures-core-03-stream = ["dep:futures-util", "dep:futures-core"]
-std = ["wasm-bindgen/std", "dep:futures-util"]
+std = ["wasm-bindgen/std", "futures-util/std"]
+temporal = []
 unsafe-eval = []
 
 [lib]
+doctest = false
+name = "js_sys"
 path = "src/lib.rs"
+test = false
 
 [lints.clippy]
 large_enum_variant = "allow"
@@ -33,7 +36,7 @@ too_many_arguments = "allow"
 type_complexity = "allow"
 
 [lints.rust.unexpected_cfgs]
-check-cfg = ["cfg(js_sys_unstable_apis)"]
+check-cfg = ["cfg(js_sys_unstable_apis)", "cfg(wasm_bindgen_unstable_jspi)"]
 level = "warn"
 priority = 0
 
@@ -57,8 +60,8 @@ license = "MIT OR Apache-2.0"
 name = "js-sys"
 readme = "README.md"
 repository = "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys"
-rust-version = "1.77"
-version = "0.3.103"
+rust-version = "1.81"
+version = "0.3.107"
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies.futures-channel]
 version = "0.3"

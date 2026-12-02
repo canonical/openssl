@@ -39,16 +39,16 @@
 //! to avoid using `eyre::Report` as your public error type.
 //!
 //! - You export an undocumented error interface that is otherwise still
-//! accessible via downcast, making it hard for users to react to specific
-//! errors while not preventing them from depending on details you didn't mean
-//! to make part of your public API.
+//!   accessible via downcast, making it hard for users to react to specific
+//!   errors while not preventing them from depending on details you didn't mean
+//!   to make part of your public API.
 //!   - This in turn makes the error types of all libraries you use a part of
-//!   your public API as well, and makes changing any of those libraries into
-//!   undetectable runtime breakage.
+//!     your public API as well, and makes changing any of those libraries into
+//!     undetectable runtime breakage.
 //! - If many of your errors are constructed from strings, you encourage your
-//! users to use string comparison for reacting to specific errors, which is
-//! brittle and turns updating error messages into potentially undetectable
-//! runtime breakage.
+//!   users to use string comparison for reacting to specific errors, which is
+//!   brittle and turns updating error messages into potentially undetectable
+//!   runtime breakage.
 //!
 //! ## Details
 //!
@@ -345,7 +345,7 @@
     unused_parens,
     while_true
 )]
-#![cfg_attr(backtrace, feature(backtrace))]
+#![cfg_attr(generic_member_access, feature(error_generic_member_access))]
 #![cfg_attr(doc_cfg, feature(doc_cfg))]
 #![allow(
     clippy::needless_doctest_main,
@@ -763,6 +763,7 @@ impl DefaultHandler {
     #[allow(unused_variables)]
     #[cfg_attr(not(feature = "auto-install"), allow(dead_code))]
     pub fn default_with(error: &(dyn StdError + 'static)) -> Box<dyn EyreHandler> {
+        // Capture the backtrace if the source error did not already capture one
         let backtrace = backtrace_if_absent!(error);
 
         Box::new(Self {
@@ -822,16 +823,19 @@ impl EyreHandler for DefaultHandler {
             }
         }
 
-        #[cfg(backtrace)]
-        {
-            use std::backtrace::BacktraceStatus;
+        use std::backtrace::BacktraceStatus;
 
-            let backtrace = self
-                .backtrace
-                .as_ref()
-                .or_else(|| error.backtrace())
-                .expect("backtrace capture failed");
-            if let BacktraceStatus::Captured = backtrace.status() {
+        let backtrace = self.backtrace.as_ref();
+
+        #[cfg(generic_member_access)]
+        // The backtrace can be stored either in the handler instance, or the error itself.
+        // If the source error has a backtrace, the handler should not capture one
+        let backtrace = backtrace.or_else(|| {
+            Some(std::error::request_ref::<Backtrace>(error).expect("backtrace capture failed"))
+        });
+
+        if let Some(backtrace) = backtrace {
+            if BacktraceStatus::Captured == backtrace.status() {
                 write!(f, "\n\nStack backtrace:\n{}", backtrace)?;
             }
         }
@@ -918,7 +922,7 @@ pub struct Chain<'a> {
 ///     Ok(())
 /// }
 /// ```
-pub type Result<T, E = Report> = core::result::Result<T, E>;
+pub type Result<T = (), E = Report> = core::result::Result<T, E>;
 
 /// Provides the `wrap_err` method for `Result`.
 ///

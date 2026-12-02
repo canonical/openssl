@@ -1,4 +1,5 @@
 [lib]
+name = "windows_link"
 path = "src/lib.rs"
 
 [lints.rust]
